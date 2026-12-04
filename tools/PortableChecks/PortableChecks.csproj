@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Dikri/AgentOptions.cs" Link="AgentOptions.cs" />
+    <Compile Include="../../src/Dikri/CommandOutput.cs" Link="CommandOutput.cs" />
     <Compile Include="../../src/Dikri/FileService.cs" Link="FileService.cs" />
     <Compile Include="../../src/Dikri/ProjectFileSearch.cs" Link="ProjectFileSearch.cs" />
   </ItemGroup>

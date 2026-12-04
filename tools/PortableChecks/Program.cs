@@ -94,6 +94,23 @@ try
     canceled.Cancel();
     Reject<OperationCanceledException>(() => ProjectFileSearch.Find(root, "widget", 50, canceled.Token),
         "search honors a canceled token");
+    var shortLog = new CommandOutput(keepTail: true);
+    shortLog.Append("first");
+    shortLog.Append(" second");
+    Check(shortLog.ToString() == "first second" && !shortLog.Truncated, "short command output is preserved verbatim");
+    var longLog = new CommandOutput(keepTail: true);
+    longLog.Append("build start");
+    longLog.Append(new string('x', 30_000));
+    longLog.Append("test summary");
+    var output = longLog.ToString();
+    Check(longLog.Truncated && output.Length <= 16_000 && output.StartsWith("build start") &&
+          output.EndsWith("test summary") && output.Contains("пропущена"),
+        "long command output includes both start and final summary with an omission marker");
+    var structuredLog = new CommandOutput(keepTail: false);
+    structuredLog.Append(new string('x', 20_000));
+    structuredLog.Append("unread suffix");
+    Check(structuredLog.Truncated && structuredLog.ToString() == new string('x', 16_000),
+        "structured process output retains its existing prefix-only format");
     Console.WriteLine($"Passed {checks} portable checks.");
 }
 finally { fixture.Delete(recursive: true); }

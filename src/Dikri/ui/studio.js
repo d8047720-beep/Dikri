@@ -210,7 +210,7 @@ const names = {
   open_directory: 'Открыта папка', create_directory: 'Создание папки', attach_file: 'Готовый файл',
   open_file: 'Просмотр файла', read_file: 'Чтение файла', edit_file: 'Правка файла',
   create_file: 'Создание файла', write_file: 'Запись файла', delete_file: 'Удаление файла',
-  rename_file: 'Перемещение файла', run_command: 'Команда PowerShell', search_files: 'Поиск по проекту',
+  rename_file: 'Перемещение файла', run_command: 'Команда PowerShell', search_files: 'Поиск текста в проекте', find_project_files: 'Поиск по именам файлов',
   list_files: 'Содержимое папки', get_project_info: 'Рабочая папка'
 };
 function stepsBlock(steps, seconds, checkpoint) {

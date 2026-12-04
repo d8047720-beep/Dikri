@@ -8,9 +8,9 @@ namespace ListAgent;
 public static class Commands
 {
     public static string PowerShell => Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-    public static Task<(int code,string output)> Shell(string cwd,string command,Action<string> print,CancellationToken ct) =>
-        Run(cwd,PowerShell,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n"+command))],print,ct);
-    public static async Task<(int code,string output)> Run(string cwd,string executable,string[] args,Action<string> print,CancellationToken ct)
+    public static Task<(int code,string output,bool truncated)> Shell(string cwd,string command,Action<string> print,CancellationToken ct) =>
+        Run(cwd,PowerShell,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n"+command))],print,ct,keepOutputTail:true);
+    public static async Task<(int code,string output,bool truncated)> Run(string cwd,string executable,string[] args,Action<string> print,CancellationToken ct,bool keepOutputTail=false)
     {
         var info=new ProcessStartInfo(executable){WorkingDirectory=cwd,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         foreach(var arg in args)info.ArgumentList.Add(arg);
@@ -18,17 +18,17 @@ public static class Commands
         proc.StandardInput.Close();
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(90));
         using var kill=timeout.Token.Register(()=>{try{proc.Kill(true);}catch(InvalidOperationException){}});
-        var output=new StringBuilder(); int shown=0;
+        var output=new CommandOutput(keepOutputTail); int shown=0;
         async Task Drain(StreamReader stream){
             char[] buf=new char[2048]; int n;
             while((n=await stream.ReadAsync(buf,timeout.Token))>0){
                 string part=new(buf,0,n);
-                lock(output){ if(output.Length<16000)output.Append(part[..Math.Min(n,16000-output.Length)]); }
+                lock(output) output.Append(part);
                 if(Interlocked.Add(ref shown,n)<200000)print(part);
             }
         }
         await Task.WhenAll(Drain(proc.StandardOutput),Drain(proc.StandardError),proc.WaitForExitAsync(timeout.Token));
-        return(proc.ExitCode,output.ToString());
+        return(proc.ExitCode,output.ToString(),output.Truncated);
     }
 }
 

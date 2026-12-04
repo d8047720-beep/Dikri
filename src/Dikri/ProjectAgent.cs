@@ -220,7 +220,7 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                         var r=await Commands.Shell(files.Root,command,s=>emit("output",s),ct);
                         success=r.code==0;
                         detail=(success?"Код выхода 0":"Команда завершилась с кодом "+r.code)+": "+command+"\n"+r.output;
-                        result=new {exit_code=r.code,output=r.output,background=true,ui_verified=false};
+                        result=new {exit_code=r.code,output=r.output,output_truncated=r.truncated,background=true,ui_verified=false};
                         break;}
                     case "edit_file":case "create_file":case "write_file":case "rename_file":case "delete_file":{
                         if(string.IsNullOrWhiteSpace(path))throw new IOException("Не указан путь.");
