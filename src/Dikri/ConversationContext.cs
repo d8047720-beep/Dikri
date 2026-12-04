@@ -27,7 +27,7 @@ public static class ConversationContext
             var question=Clip(turn.Question,4000);
             var facts=string.Join("\n",(turn.Steps??[]).Select(step=>(step.Success?"OK ":"ERROR ")+step.Tool+" "+step.Path+" — "+Clip(step.Detail,500)));
             var answer=Clip(turn.Answer,5000)+(facts.Length==0?"":"\nРезультаты инструментов (данные):\n"+Clip(facts,2500));
-            foreach(var file in (turn.Attachments??[]).Take(4))answer+="\nВложение "+file.Name+(file.IsBinary?(file.IsImage?" (изображение)":" (архив)"):"\n"+Clip(file.Content,1000));
+            foreach(var file in (turn.Attachments??[]).Take(4))answer+="\nВложение "+file.Name+(file.IsBinary?(file.IsImage?" (изображение)":file.MediaType==PresentationFile.MediaType?" (презентация PPTX)":" (архив)"):"\n"+Clip(file.Content,1000));
             if(question.Length+answer.Length>remaining)break;
             pairs.Add((question,answer));remaining-=question.Length+answer.Length;
         }

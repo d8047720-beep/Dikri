@@ -12,6 +12,8 @@ static class OutcomeChecks
         const string slides="""[{"title":"Гражданские БПЛА","body":"Применение беспилотных аппаратов\nОбзор задач и технологий"},{"title":"Основные типы","body":"Мультироторы — точная работа и зависание\nСамолётные аппараты — маршруты большой протяжённости"},{"title":"Практические задачи","body":"Съёмка и картография\nНаблюдение за сельскохозяйственными участками\nОсмотр объектов инфраструктуры"}]""";
         var deck=PresentationFile.Create("Гражданские БПЛА.pptx","Гражданские БПЛА",slides);
         if(!deck.IsBinary||PresentationFile.Read(deck.Bytes()).Length!=3)throw new Exception("Not a real presentation");
+        var history=string.Join("",ConversationContext.Build(new(){Turns=[new("slides","done",[]){Attachments=[deck]}]}));
+        if(!history.Contains("презентация PPTX")||history.Contains(deck.Content))throw new Exception("Wrong presentation context");
         Directory.CreateDirectory("outputs/Examples");File.WriteAllBytes("outputs/Examples/Гражданские БПЛА.pptx",deck.Bytes());
         try{PresentationFile.ValidateTextName("fake.pptx");throw new Exception("Fake PPTX accepted");}catch(IOException){}
         try{PresentationFile.Read("plain text"u8.ToArray());throw new Exception("Fake preview accepted");}catch(IOException){}
