@@ -1,0 +1,24 @@
+:root {
+  color-scheme: dark;
+  --bg: #00150d;
+  --panel: #061910;
+  --surface: #182b21;
+  --hover: #20372a;
+  --line: #294134;
+  --text: #e8eee8;
+  --muted: #a1b0a5;
+  --hint: #91a497;
+  --accent: #bb9dff;
+  --primary: #8d5cef;
+  --bubble: #542dc2;
+  --green: #a6d8bf;
+  --red: #f2a4ad;
+  --round: 12px;
+  --large: 22px;
+  --font: "Segoe UI Variable", "Segoe UI", sans-serif;
+  --mono: Consolas, monospace;
+  --ease: 160ms ease-out;
+  --editor: 46%;
+  --side: 294px;
+  --low: 220px;
+}

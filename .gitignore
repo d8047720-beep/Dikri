@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+work/
+outputs/
+publish/
+*.user
+*.suo
+.env*
+*.dpapi
+*.lnk
+preferences.json
+options.json
+usage.json
+sber-report.json
+chats/
+webview/
+preview/

@@ -1,0 +1,34 @@
+# Dikri
+
+Windows desktop AI agent using GigaChat, WPF and WebView2.
+
+## Features
+
+- Streaming chat, model selection, local profile and usage counters.
+- Workspace file tools with approvals, exact edits and undo checkpoints.
+- Editor, visible terminal, file previews, images, ZIP and real PPTX creation.
+- Provider token balances and import of Studio consumption reports.
+
+## Build
+
+Requires Windows, .NET 9 Desktop SDK and WebView2 Runtime.
+
+```powershell
+dotnet build src/Dikri/Dikri.csproj
+dotnet publish src/Dikri/Dikri.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o outputs/Dikri
+dotnet run --project tests/Checks.csproj -- --outcomes
+dotnet run --project tests/Checks.csproj -- --safety
+```
+
+Add your own authorization key in Settings → Connection. No key is included.
+The legacy local profile directory is retained for compatibility with existing installations.
+
+## Security boundaries
+
+Keys are protected with Windows DPAPI. File tools validate workspace paths and require approvals where applicable.
+Commands run with the Windows user's permissions; this is not an OS sandbox.
+HTML previews are isolated from the application bridge and network. Binary office files are generated and validated separately from text attachments.
+Cloud usage history requires an exported Studio report; local counters are a separate source.
+
+Third-party browser libraries retain their licenses in `src/Dikri/ui/vendor/licenses`.
+WebView2 is restored from its official NuGet package.

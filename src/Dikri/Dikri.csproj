@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Dikri</AssemblyName>
+    <RootNamespace>ListAgent</RootNamespace>
+    <AssemblyTitle>Dikri</AssemblyTitle>
+    <ApplicationIcon>leaf.ico</ApplicationIcon>
+    <Product>Dikri</Product>
+    <Description>Dikri — персональный агент</Description>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <Content Include="ui/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="tests/**/*.cs" />
+    <EmbeddedResource Include="sber-root.crt" LogicalName="SberRoot.pem" />
+    <EmbeddedResource Include="presentation-layouts.zip" LogicalName="Dikri.PresentationLayouts.zip" />
+    <Resource Include="leaf.ico" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#141519">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; img-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Dikri</title>
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <a class="skip" href="#prompt">Перейти к задаче</a>
+  <div id="windowbar">
+    <button data-do="sidebar" title="Боковая панель" data-icon="panel"></button>
+    <button data-do="fileMenu">Файл</button><button data-do="editMenu">Правка</button><button data-do="viewMenu">Вид</button><button data-do="helpMenu">Помощь</button>
+    <div id="windowDrag" aria-hidden="true"></div>
+    <button data-do="minimize" title="Свернуть" data-icon="minus"></button>
+    <button data-do="maximize" title="Развернуть" data-icon="square"></button>
+    <button data-do="closeWindow" title="Закрыть окно" data-icon="close"></button>
+  </div>
+  <div id="layout">
+    <nav id="rail" aria-label="Разделы">
+      <button data-do="home" class="rail-home selected" title="Чаты" data-icon="dikri"></button>
+      <button data-do="historySearch" title="Поиск по истории · Ctrl K" data-icon="search"></button>
+      <button data-do="archive" title="Архив чатов" data-icon="archive"></button>
+      <button data-do="plugins" title="Расширения агента" data-icon="plugin"></button>
+      <span class="rail-divider"></span>
+      <button data-do="git" title="Изменения Git" data-icon="branch"></button>
+      <button data-do="ide" title="Редактор проекта" data-icon="split"></button>
+      <span class="space"></span>
+      <button data-do="settings" title="Настройки" data-icon="settings"></button>
+      <button id="profileButton" data-do="profile" class="avatar" title="Локальный профиль" aria-haspopup="menu">D</button>
+    </nav>
+    <aside id="side" aria-label="Навигация">
+      <div class="brand"><span>Dikri</span><span class="space"></span><button data-do="historySearch" title="Найти чат" data-icon="search"></button></div>
+      <button class="new" data-do="new" data-icon="plus">Новый чат <kbd>Ctrl N</kbd></button>
+      <div class="side-actions">
+        <button data-do="project" data-icon="folder">Открыть папку</button>
+        <button data-do="search" data-icon="search">Поиск по проекту</button>
+      </div>
+      <div class="section-label"><span id="historyLabel">Последние</span><button data-do="filter" title="Фильтр чатов" data-icon="filter"></button></div>
+      <input id="chatfilter" hidden placeholder="Название задачи…" aria-label="Поиск задач" autocomplete="off">
+      <nav id="history" aria-label="История задач"></nav>
+    </aside>
+    <div id="sideShade" hidden></div>
+    <div id="workspace">
+      <header>
+        <button data-do="sidebar" title="Показать или скрыть панель" data-icon="panel"></button>
+        <strong id="caption">Новая задача</strong>
+        <div class="header-actions">
+          <button data-do="review" title="Изменения агента" data-icon="review"></button>
+          <button id="projectName" data-do="workspace" class="folder-chip" data-icon="folder">Папка задачи</button>
+          <button data-do="ide" id="ideToggle" data-icon="split" aria-expanded="false">Редактор</button>
+          <button data-do="more" title="Действия с задачей" data-icon="more"></button>
+        </div>
+      </header>
+      <div id="panes">
+        <main>
+          <section id="feed" aria-label="Диалог"><div id="thread"></div></section>
+          <button id="down" data-do="down" title="К последнему сообщению" hidden data-icon="down"></button>
+          <div id="dock">
+            <section id="approval" aria-label="Подтверждение действия" hidden></section>
+            <section id="queue" aria-label="Очередь сообщений" hidden></section>
+            <div id="composer">
+              <div id="chips"></div>
+              <textarea id="prompt" rows="2" placeholder="Работайте с Dikri" aria-label="Задача агенту"></textarea>
+              <div id="suggest" hidden></div>
+              <div class="composer-controls">
+                <button data-do="attach" title="Прикрепить контекст" data-icon="plus"></button>
+                <button id="mode" data-do="mode" title="Разрешения агента" data-icon="shield"><span>С подтверждением</span></button>
+                <span class="space"></span>
+                <button id="model" data-do="models" title="Выбрать модель" aria-haspopup="menu" aria-expanded="false"><span>Модель</span></button>
+                <button id="queueSend" data-do="send" title="Добавить сообщение в очередь" data-icon="up" hidden></button>
+                <button class="send" data-do="send" id="send" title="Отправить · Enter" aria-label="Отправить" data-icon="up"></button>
+              </div>
+            </div>
+            <div class="composer-foot"><span id="activity" role="status" aria-live="polite"></span><span id="hint">Enter отправить <span>·</span> Shift Enter новая строка</span></div>
+          </div>
+        </main>
+        <div id="splitter" hidden role="separator" aria-label="Ширина редактора" tabindex="0" aria-orientation="vertical"></div>
+        <section id="ide" aria-label="Редактор проекта" hidden>
+          <div class="bar"><strong id="ideTitle">Файлы проекта</strong><span class="space"></span><button data-do="files" title="Дерево файлов" data-icon="folder"></button><button data-do="git" title="Изменения Git" data-icon="branch"></button><button data-do="terminal" title="Терминал · Ctrl J" data-icon="terminal"></button><button data-do="ide" title="Закрыть редактор" data-icon="close"></button></div>
+          <div id="explorer"><div class="row"><input id="filefilter" placeholder="Фильтр файлов…" aria-label="Фильтр файлов" autocomplete="off"><button data-do="create" title="Создать файл" data-icon="plus"></button></div><div id="tree"></div></div>
+          <div id="tabs" aria-label="Открытые файлы"></div>
+          <div id="editArea"><div id="editor"></div><div id="editEmpty"><span data-icon="file"></span><strong>Открой файл проекта</strong><span>Выбери его в дереве выше</span></div></div>
+          <div id="editActions" class="row"><button id="saveFile" data-do="save" data-icon="save" disabled>Сохранить</button><button id="attachSelection" data-do="selection" disabled>В чат</button><span class="space"></span><button id="autosave" data-do="auto" aria-pressed="false">Автосохранение</button></div>
+          <div id="lower" hidden><div id="ysplit" role="separator" tabindex="0" aria-label="Высота терминала" aria-orientation="horizontal"></div><div class="row console-tabs"><button data-console="term">Терминал</button><button data-console="output">Вывод</button><button data-console="errors">Проблемы</button><span class="space"></span><button data-do="terminal" title="Скрыть терминал" data-icon="close"></button></div><div class="row" id="sessions"></div><div id="tty"></div><pre id="log" hidden></pre></div>
+          <div id="status"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="dialogTitle"><div class="bar"><strong id="dialogTitle"></strong><span class="space"></span><button id="dismiss" title="Закрыть" data-icon="close"></button></div><div id="dialogBody"></div><p id="dialogError" class="error" role="alert" hidden></p></dialog>
+  <div id="popup" hidden></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="vendor/marked.min.js"></script><script src="vendor/purify.min.js"></script><script src="vendor/diff.min.js"></script><script src="vendor/xterm.js"></script><script src="vendor/addon-fit.js"></script><script src="vendor/vs/loader.js"></script><script src="motion.js"></script><script src="chat-motion.js"></script><script src="studio.js"></script><script src="settings.js"></script><script src="sber-usage.js"></script><script src="ide.js"></script>
+</body>
+</html>
