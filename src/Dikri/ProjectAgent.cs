@@ -28,6 +28,7 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
         Tool("open_directory","Открывает папку в Проводнике Windows. Для рабочей папки path = пустая строка. Используй, когда пользователь просит открыть папку.","path?"),
         Tool("create_directory","Создаёт папку, включая промежуточные каталоги, внутри рабочей папки. path — относительный путь.","path"),
         Tool("read_file","Читает текст с номерами строк. start и end — номера строк.","path","start?","end?"),
+        Tool("find_project_files","Ищет только пути файлов внутри проекта, не открывая содержимое. Не требует PowerShell. query — часть имени или относительного пути; limit — 1–100, по умолчанию 50.","query","limit?"),
         Tool("search_files","Поиск подстроки в именах и тексте файлов проекта.","query"),
         Tool("git_status","Показывает состояние локального Git-репозитория: ветку и изменённые файлы. Ничего не меняет."),
         Tool("git_diff","Показывает Git diff одного конкретного отслеживаемого файла. staged: true для индекса, иначе рабочие изменения. Ничего не меняет.","path","staged?"),
@@ -198,6 +199,12 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                         result=new {ok=true,path=directory,empty=entries.Length==0,count=entries.Length,truncated=entries.Length>250,
                             message=entries.Length==0?"Папка существует и пуста.":"Содержимое папки получено.",entries=entries.Take(250).ToArray()};
                         break;}
+                    case "find_project_files":{
+                        int limit=int.TryParse(Field("limit"),out var value)?value:50;
+                        var found=await Task.Run(()=>ProjectFileSearch.Scan(files.Resolve(""),Field("query"),limit,ct),ct);
+                        result=new{paths=found.Paths,scanned=found.Scanned,truncated=found.Truncated};
+                        detail=$"Найдено файлов: {found.Paths.Count}"+(found.Truncated?" (результат неполный)":"");
+                        break;}
                     case "search_files": result=await Task.Run(()=>files.Search(Field("query"),ct),ct);break;
                     case "read_file":{
                         var doc=files.Read(path); var lines=doc.Text.ReplaceLineEndings("\n").Split('\n');
@@ -211,8 +218,9 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                         string command=Field("command");if(string.IsNullOrWhiteSpace(command))throw new IOException("Пустая команда.");
                         if(!await approve(new(name,path,"","",command),ct))throw new IOException("Пользователь отклонил команду.");
                         var r=await Commands.Shell(files.Root,command,s=>emit("output",s),ct);
-                        detail=command+"\n"+r.output;result=new {exit_code=r.code,output=r.output,background=true,ui_verified=false};
-                        if(r.code!=0)throw new IOException("Команда завершилась с кодом "+r.code+". "+r.output);
+                        success=r.code==0;
+                        detail=(success?"Код выхода 0":"Команда завершилась с кодом "+r.code)+": "+command+"\n"+r.output;
+                        result=new {exit_code=r.code,output=r.output,background=true,ui_verified=false};
                         break;}
                     case "edit_file":case "create_file":case "write_file":case "rename_file":case "delete_file":{
                         if(string.IsNullOrWhiteSpace(path))throw new IOException("Не указан путь.");

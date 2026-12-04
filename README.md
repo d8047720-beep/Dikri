@@ -7,6 +7,7 @@ Windows desktop AI agent using GigaChat, WPF and WebView2.
 - Streaming chat, model selection, local profile and usage counters.
 - Workspace file tools with approvals, exact edits and undo checkpoints.
 - Editor, visible terminal, file previews, images, ZIP and real PPTX creation.
+- Workspace path lookup without opening file contents, and separate text search.
 - Provider token balances and import of Studio consumption reports.
 
 ## Build
@@ -22,6 +23,17 @@ dotnet run --project tests/Checks.csproj -- --safety
 
 Add your own authorization key in Settings → Connection. No key is included.
 The legacy local profile directory is retained for compatibility with existing installations.
+
+## Portable checks
+
+The following suite runs on Linux or Windows with the .NET 9 SDK, without WPF, WebView2 or a provider API key:
+
+```sh
+dotnet run --project tools/PortableChecks/PortableChecks.csproj
+```
+
+It verifies project path lookup, protected names, bounded/cancelled search and stale writes on synthetic fixtures.
+It does not replace the Windows integration checks or a desktop UI smoke test.
 
 ## Security boundaries
 

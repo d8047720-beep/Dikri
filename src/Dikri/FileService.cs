@@ -47,7 +47,7 @@ public sealed class FileService
             if (Protected(dir.Name) || IsRedirect(dir.FullName)) throw new IOException("Защищённая папка или ссылка.");
         state = Path.Combine(storage,"projects",Hash(Encoding.UTF8.GetBytes(Root.ToUpperInvariant())));
     }
-    static bool Protected(string n) => Excluded.Contains(n) || Regex.IsMatch(n,
+    internal static bool Protected(string n) => Excluded.Contains(n) || Regex.IsMatch(n,
         @"^(\.env($|\.)|id_(rsa|ed25519|ecdsa)|credentials($|\.)|secrets?($|\.)|\.npmrc$|\.netrc$|\.git-credentials$|\.pypirc$)|\.(key|pem|pfx|p12|dpapi|kdbx)$", RegexOptions.IgnoreCase);
     public string Resolve(string relative)
     {
