@@ -373,8 +373,8 @@ function modelTitle(model) {
   if (!model) return 'Модель';
   if (model.startsWith('local::')) {
     if (/parable/i.test(model)) return 'Parable 4B';
-    if (/qwen3\.5.*4b/i.test(model)) return 'Qwen3.5 4B';
-    if (/qwen3.*14b/i.test(model)) return 'Qwen3 14B';
+    const qwen = model.match(/qwen(3(?:\.5)?)[-_](\d+(?:\.\d+)?)b/i);
+    if (qwen) return 'Qwen' + qwen[1] + ' ' + qwen[2] + 'B';
     return S.localModels?.find(item => item.id === model)?.name || model.slice(7);
   }
   const match = model.match(/^GigaChat-(\d+)(?:-(.+))?$/i);

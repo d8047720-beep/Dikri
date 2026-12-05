@@ -1,3 +1,17 @@
+@font-face {
+  font-family: "Medeo Sans";
+  src: url("fonts/medeo/MedeoSansVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Medeo Sans";
+  src: url("fonts/medeo/MedeoSansVariable-Italic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --bg: #00150d;
@@ -15,7 +29,7 @@
   --red: #f2a4ad;
   --round: 12px;
   --large: 22px;
-  --font: "Segoe UI Variable", "Segoe UI", sans-serif;
+  --font: "Medeo Sans", "Segoe UI Variable", "Segoe UI", sans-serif;
   --mono: Consolas, monospace;
   --ease: 160ms ease-out;
   --editor: 46%;

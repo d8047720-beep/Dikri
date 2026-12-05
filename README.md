@@ -99,3 +99,8 @@ Cloud usage history requires an exported Studio report; local counters are a sep
 
 Third-party browser libraries retain their licenses in `src/Dikri/ui/vendor/licenses`.
 WebView2 is restored from its official NuGet package.
+
+The main interface uses the bundled Medeo Sans variable webfonts (regular and
+italic, Latin and Cyrillic). Upstream copyright notices, SIL OFL 1.1 and asset
+provenance are retained in `src/Dikri/ui/fonts/medeo`. The fonts work offline and
+do not require installation into Windows.
