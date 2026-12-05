@@ -29,6 +29,7 @@ public sealed class FileService
     public static bool IsRedirect(string path)
     {
         if(!File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))return false;
+        if(!OperatingSystem.IsWindows())return true;
         var handle=FindFirstFileW(Path.TrimEndingDirectorySeparator(path),out var data);
         if(handle==new IntPtr(-1))return true;
         try { return (data.Tag & 0xFFFF0FFFu)!=0x9000001Au; }

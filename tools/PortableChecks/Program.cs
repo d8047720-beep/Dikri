@@ -24,7 +24,7 @@ string Write(string relative, string text = "sample")
     var file = Path.Combine(root, relative);
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     File.WriteAllText(file, text);
-    return file;
+    return Path.GetFullPath(file);
 }
 
 try
@@ -111,6 +111,11 @@ try
     structuredLog.Append("unread suffix");
     Check(structuredLog.Truncated && structuredLog.ToString() == new string('x', 16_000),
         "structured process output retains its existing prefix-only format");
+    if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("DIKRI_ONEDRIVE_TEST_ROOT") is string cloudRoot)
+    {
+        Check(ProjectFileSearch.Find(cloudRoot, "README.md").Contains("README.md"),
+            "path lookup works in the existing OneDrive workspace without reading contents");
+    }
     Console.WriteLine($"Passed {checks} portable checks.");
 }
 finally { fixture.Delete(recursive: true); }

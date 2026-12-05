@@ -21,13 +21,13 @@ public static class ProjectFileSearch
 
         root = Path.GetFullPath(root);
         for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
-            if (FileService.Protected(dir.Name) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (FileService.Protected(dir.Name) || FileService.IsRedirect(dir.FullName))
                 throw new IOException("Защищённая папка или ссылка.");
 
         limit = Math.Clamp(limit, 1, 100);
         var matches = new List<string>();
         var pending = new Queue<(string Path, int Depth)>();
-        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 };
         pending.Enqueue((root, 0));
         int scanned = 0;
         bool truncated = false;
@@ -36,13 +36,13 @@ public static class ProjectFileSearch
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (File.GetAttributes(directory.Path).HasFlag(FileAttributes.ReparsePoint)) continue;
+                if (FileService.IsRedirect(directory.Path)) continue;
                 foreach (var entry in new DirectoryInfo(directory.Path).EnumerateFileSystemInfos("*", options))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (scanned == ScanLimit) return Result(true);
                     scanned++;
-                    if (FileService.Protected(entry.Name)) continue;
+                    if (FileService.Protected(entry.Name) || FileService.IsRedirect(entry.FullName)) continue;
                     if (entry is DirectoryInfo)
                     {
                         if (directory.Depth < MaxDepth) pending.Enqueue((entry.FullName, directory.Depth + 1));

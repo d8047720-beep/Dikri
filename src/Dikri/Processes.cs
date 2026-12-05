@@ -9,7 +9,7 @@ public static class Commands
 {
     public static string PowerShell => Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
     public static Task<(int code,string output,bool truncated)> Shell(string cwd,string command,Action<string> print,CancellationToken ct) =>
-        Run(cwd,PowerShell,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);\n"+command))],print,ct,keepOutputTail:true);
+        Run(cwd,PowerShell,["-NoLogo","-NoProfile","-NonInteractive","-OutputFormat","Text","-Command","[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue';\n"+command],print,ct,keepOutputTail:true);
     public static async Task<(int code,string output,bool truncated)> Run(string cwd,string executable,string[] args,Action<string> print,CancellationToken ct,bool keepOutputTail=false)
     {
         var info=new ProcessStartInfo(executable){WorkingDirectory=cwd,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};

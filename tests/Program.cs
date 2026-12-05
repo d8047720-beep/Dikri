@@ -2,6 +2,7 @@ using ListAgent;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+if(args.Contains("--commands")){await CommandChecks.Run();return;}
 if(args.Contains("--outcomes")){await OutcomeChecks.Run(args.Contains("--live"));return;}
 if(args.Contains("--balance")){
     using var api=new GigaClient(new Store(Store.DefaultFolder));
