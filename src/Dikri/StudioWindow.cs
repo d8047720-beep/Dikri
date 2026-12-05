@@ -264,7 +264,7 @@ public sealed class StudioWindow : Window
             await OpenFile(file,ct);return true;}
         case "saveAttachment":{
             var file=chat.Turns.SelectMany(t=>t.Attachments??[]).First(f=>f.Id.ToString()==S("id"));
-            if(Path.GetExtension(file.Name).Equals(".pptx",StringComparison.OrdinalIgnoreCase))PresentationFile.Read(file.Bytes());
+            if(file.IsBinary)ArtifactFiles.Validate(file.Name,file.Bytes());
             var dlg=new SaveFileDialog{FileName=file.Name,Filter="Все файлы|*.*",AddExtension=false,OverwritePrompt=true};
             if(dlg.ShowDialog(this)!=true)return false;
             await File.WriteAllBytesAsync(dlg.FileName,file.Bytes(),ct);return true;}

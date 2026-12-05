@@ -27,7 +27,7 @@ public static class PresentationRequests
     public static bool IsCreation(string question)
     {
         var text=question.Trim();
-        if(Regex.IsMatch(text,@"^(?:(?:(?:подскажи|скажи)[,\s]+)?как\b|объясни\b|расскажи\b)|\bне\s+(?:делай|делать|создавай|создавать|собирай|генерируй|нужна|надо|нужно)\b",RegexOptions.IgnoreCase))return false;
+        if(ArtifactRequests.IsNonActionQuestion(text))return false;
         return Regex.IsMatch(text,@"\b(?:сделай|сделать|создай|создать|подготовь|подготовить|собери|сгенери(?:руй)?|нужна|хочу)\b.{0,100}\b(?:презентаци[\p{L}]*|pptx|powerpoint)\b",RegexOptions.IgnoreCase|RegexOptions.Singleline);
     }
 

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 if(args.Contains("--commands")){await CommandChecks.Run();return;}
 if(args.Contains("--presentations")){await PresentationChecks.Run();return;}
+if(args.Contains("--universal-files")){await UniversalFileChecks.Run(args.Contains("--live"));return;}
 if(args.Contains("--local-provider")){int live=Array.IndexOf(args,"--local-model");await LocalProviderChecks.Run(live>=0?args[live+1]:null);return;}
 if(args.Contains("--applications")){int fixture=Array.IndexOf(args,"--native-fixture");await ApplicationChecks.Run(args.Contains("--inventory"),fixture>=0?args[fixture+1]:null);return;}
 if(args.Contains("--outcomes")){await OutcomeChecks.Run(args.Contains("--live"));return;}

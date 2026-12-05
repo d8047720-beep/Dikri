@@ -18,6 +18,7 @@ sealed class LocalFixtureTransport(Queue<object> events) : HttpMessageHandler
     public int ToolResults;
     public bool CutStream;
     public string Route="ACTION: выполнить задачу";
+    public string ExpectedModel="fixture-4b";
     public List<JsonObject> Requests {get;}=[];
     public Func<Exception>? StreamFailure;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
@@ -28,7 +29,7 @@ sealed class LocalFixtureTransport(Queue<object> events) : HttpMessageHandler
         if(request.RequestUri.AbsolutePath=="/api/v1/models")return new(HttpStatusCode.OK){Content=JsonContent.Create(new{models=new object[]{new{type="llm",key="fixture-4b",display_name="Fixture 4B",capabilities=new{trained_for_tool_use=true},loaded_instances=Array.Empty<object>()},new{type="embedding",key="embedding",display_name="Embedding"}}})};
         var body=await request.Content!.ReadFromJsonAsync<JsonObject>(ct)??throw new Exception("Missing request");
         Requests.Add(body);
-        if(body["model"]!.ToString()!="fixture-4b"||body["functions"]!=null||body["tools"] is not JsonArray)throw new Exception("Wrong local request format");
+        if(body["model"]!.ToString()!=ExpectedModel||body["functions"]!=null||body["tools"] is not JsonArray)throw new Exception("Wrong local request format");
         var messages=body["messages"]!.AsArray();
         foreach(var message in messages){
             if((string?)message?["role"]=="function")throw new Exception("Legacy function role leaked");

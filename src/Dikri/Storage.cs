@@ -18,7 +18,7 @@ public sealed record FileAttachment(Guid Id,string Name,string Content,string? M
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsImage => MediaType is "image/png" or "image/jpeg";
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsBinary => IsImage || MediaType is "application/zip" or PresentationFile.MediaType;
+    public bool IsBinary => !string.IsNullOrEmpty(MediaType);
     public byte[] Bytes() => IsBinary ? Convert.FromBase64String(Content) : Encoding.UTF8.GetBytes(Content);
 }
 public sealed record Note(string Title, string Body, DateTime Created);

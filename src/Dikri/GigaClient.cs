@@ -25,6 +25,7 @@ public sealed class GigaClient : IDisposable
         return X509Certificate2.CreateFromPem(reader.ReadToEnd());
     });
     readonly Store credentials;
+    internal string ArtifactProfile=>credentials.Folder;
     readonly HttpClient http;
     public UsageTracker Usage { get; }
     public LocalInferenceClient Local {get;}

@@ -16,9 +16,8 @@ public static class PresentationFile
     const string R="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     public static void ValidateTextName(string name)
     {
-        string extension=Path.GetExtension(name).ToLowerInvariant();
-        if(extension is ".pptx" or ".ppt" or ".docx" or ".xlsx" or ".pdf" or ".zip" or ".png" or ".jpg" or ".exe" or ".dll")
-            throw new IOException("attach_file принимает текстовые файлы. Для настоящего PPTX используй create_presentation, а не текст с расширением презентации.");
+        if(ArtifactFiles.RequiresBinary(name))
+            throw new IOException("attach_file принимает текст. Для DOCX/PDF используй create_document, XLSX — create_spreadsheet, PPTX — create_presentation. Другой двоичный файл создай локальным кодом и прикрепи через attach_project_file или передай готовые байты в attach_binary_file.");
     }
     public static FileAttachment Create(string name,string title,string json)
     {

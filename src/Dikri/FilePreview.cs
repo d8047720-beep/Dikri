@@ -26,7 +26,7 @@ public sealed class FilePreview : Window
     {
         bool presentation=Path.GetExtension(file.Name).Equals(".pptx",StringComparison.OrdinalIgnoreCase);
         if(presentation)PresentationFile.Read(file.Bytes());
-        if(file.IsBinary&&!file.IsImage&&!presentation)throw new IOException("Архив можно сохранить кнопкой «Сохранить» в карточке файла.");
+        if(file.IsBinary&&!file.IsImage&&!presentation)throw new IOException("Этот формат можно сохранить кнопкой «Сохранить» в карточке файла и открыть в соответствующем приложении.");
         Title = file.Name + " · Dikri";
         if(file.IsImage){
             ct.ThrowIfCancellationRequested();

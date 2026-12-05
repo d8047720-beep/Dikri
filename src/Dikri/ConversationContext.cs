@@ -18,6 +18,8 @@ public static class ConversationContext
         bool presentationTask=PresentationRequests.IsCreation(turn.Question)||PresentationRequests.IsDelivery(turn.Question);
         if(!deck&&presentationTask&&Regex.IsMatch(turn.Answer,@"create_presentation|\]\([^\r\n)]*\.pptx(?:[\s)]|$)|презентаци[\p{L}]*.{0,60}(?:создан[ао]?|готов[ао]?|прикрепл[её]н[ао]?)",RegexOptions.IgnoreCase))
             return "[В прошлом ответе упомянут файл презентации, но вложения нет. Создание PPTX не подтверждено.]";
+        if((turn.Attachments?.Count??0)==0&&(turn.Steps?.Count??0)==0&&ArtifactRequests.Resolve(new(),turn.Question)!=null&&Regex.IsMatch(turn.Answer,@"\]\([^)]*\)|файл.{0,60}(?:создан|готов|прикрепл[её]н)",RegexOptions.IgnoreCase))
+            return "[Создание файла в прошлом ответе не подтверждено: нет вложения и успешного инструмента.]";
         return turn.Answer;
     }
 
@@ -42,7 +44,7 @@ public static class ConversationContext
             var question=Clip(turn.Question,4000);
             var facts=string.Join("\n",(turn.Steps??[]).Select(step=>(step.Success?"OK ":"ERROR ")+step.Tool+" "+step.Path+" — "+Clip(step.Detail,500)));
             var answer=Clip(AnswerForModel(turn),5000)+(facts.Length==0?"":"\nРезультаты инструментов (данные):\n"+Clip(facts,2500));
-            foreach(var file in (turn.Attachments??[]).Take(4))answer+="\nВложение "+file.Name+(file.IsBinary?(file.IsImage?" (изображение)":file.MediaType==PresentationFile.MediaType?" (презентация PPTX)":" (архив)"):"\n"+Clip(file.Content,1000));
+            foreach(var file in (turn.Attachments??[]).Take(4))answer+="\nВложение "+file.Name+(file.IsBinary?" ("+(file.MediaType==PresentationFile.MediaType?"презентация PPTX":"двоичный файл "+System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant())+"; байты не включены в контекст)":"\n"+Clip(file.Content,1000));
             if(question.Length+answer.Length>remaining)break;
             pairs.Add((question,answer));remaining-=question.Length+answer.Length;
         }

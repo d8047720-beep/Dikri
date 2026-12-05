@@ -8,13 +8,10 @@ public static class ProjectArtifacts
 {
     public static FileAttachment AttachFile(FileService files,string path)
     {
-        if(Path.GetExtension(path).Equals(".pptx",StringComparison.OrdinalIgnoreCase)) {
-            var bytes=files.ReadBytes(path);PresentationFile.Read(bytes);
-            return new(Guid.NewGuid(),Path.GetFileName(files.Resolve(path)),Convert.ToBase64String(bytes),PresentationFile.MediaType);
-        }
-        var doc=files.Read(path);
-        if(doc.Truncated)throw new IOException("Файл больше 1 МиБ. Выбери файл меньшего размера.");
-        return new(Guid.NewGuid(),Path.GetFileName(files.Resolve(path)),doc.Text);
+        var name=Path.GetFileName(files.Resolve(path));var bytes=files.ReadArtifactBytes(path);
+        if(ArtifactFiles.RequiresBinary(name)||bytes.Length>1024*1024)return ArtifactFiles.Binary(name,bytes);
+        try{var doc=files.Read(path);return new(Guid.NewGuid(),name,doc.Text);}
+        catch(Exception ex) when(ex is System.Text.DecoderFallbackException||ex is IOException&&ex.Message=="Двоичный файл."){return ArtifactFiles.Binary(name,bytes);}
     }
     public static FileAttachment Archive(FileService files,string name,string paths,CancellationToken ct)
     {

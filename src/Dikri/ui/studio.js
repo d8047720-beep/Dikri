@@ -202,6 +202,7 @@ function buttonLabel(node, text) {
   node.replaceChildren(el('span', text));
 }
 const names = {
+  create_document: 'Создание документа', create_spreadsheet: 'Создание таблицы Excel', attach_binary_file: 'Готовый двоичный файл', save_attachment: 'Сохранение вложения',
   open_terminal: 'Показ терминала', find_applications: 'Поиск программ', open_application: 'Запуск программы', create_presentation: 'Создание презентации PPTX',
   git_status: 'Состояние Git', git_diff: 'Изменения файла', attach_project_file: 'Файл проекта', attach_archive: 'Сборка ZIP',
   read_url: 'Чтение веб-страницы',
@@ -386,7 +387,8 @@ function fileCard(file) {
   const image = ['image/png','image/jpeg'].includes(file.mediaType);
   const archive = file.mediaType === 'application/zip';
   const presentation = file.mediaType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-  const bytes = image || archive || presentation ? Math.floor(file.content.length*3/4) - (file.content.endsWith('==')?2:file.content.endsWith('=')?1:0) : new TextEncoder().encode(file.content).length;
+  const binary = Boolean(file.mediaType);
+  const bytes = binary ? Math.floor(file.content.length*3/4) - (file.content.endsWith('==')?2:file.content.endsWith('=')?1:0) : new TextEncoder().encode(file.content).length;
   label.append(el('strong', file.name), el('small', new Intl.NumberFormat('ru').format(bytes) + ' байт'));
   if(image){
     const preview=el('img');
@@ -397,9 +399,10 @@ function fileCard(file) {
     view.setAttribute('aria-label','Открыть изображение');
     view.append(preview);card.append(view);
   }
-  if (archive) { badge.replaceChildren(icon('archive')); label.querySelector('small').append(' · ZIP'); }
+  if (archive) badge.replaceChildren(icon('archive'));
+  if (binary) label.querySelector('small').append(' · ' + (file.name.split('.').at(-1) || 'Файл').toUpperCase());
   card.append(badge, label);
-  if (!archive) card.append(btn('Открыть', () => rpc('openAttachment', { id: file.id }), 'download'));
+  if (!binary || image || presentation) card.append(btn('Открыть', () => rpc('openAttachment', { id: file.id }), 'download'));
   card.append(btn('Сохранить', async () => { if (await rpc('saveAttachment', { id: file.id })) notice('Файл сохранён'); }, 'download'));
   return card;
 }

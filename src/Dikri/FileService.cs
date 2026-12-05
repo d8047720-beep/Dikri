@@ -92,15 +92,21 @@ public sealed class FileService
         foreach (var enc in known) if (b.AsSpan().StartsWith(enc.GetPreamble())) return (enc,enc.GetPreamble().Length);
         return (new UTF8Encoding(false,true),0);
     }
-    byte[]? Bytes(string path)
+    byte[]? Bytes(string path,int limit=Limit)
     {
         var file = Resolve(path);
         if (!File.Exists(file)) return null;
         using var s = File.OpenRead(file);
-        if (s.Length > Limit) throw new IOException("Файл больше 1 МиБ. Правка недоступна.");
+        if (s.Length > limit) throw new IOException("Файл больше допустимого размера.");
         var bytes = new byte[s.Length]; s.ReadExactly(bytes); return bytes;
     }
     public byte[] ReadBytes(string path)=>Bytes(path)??throw new IOException("Файл не найден.");
+    public byte[] ReadArtifactBytes(string path)=>Bytes(path,8*1024*1024)??throw new IOException("Файл не найден.");
+    public Delta PrepareNewBinary(string path,byte[] content){
+        if(File.Exists(Resolve(path)))throw new IOException("Файл уже существует. Выбери новое имя; существующий файл сохранён.");
+        if(content.Length is 0 or >8*1024*1024)throw new IOException("Размер вложения должен быть от 1 байта до 8 МиБ.");
+        return new(path,null,content);
+    }
     public FileView Read(string path)
     {
         using var s = File.OpenRead(Resolve(path));
@@ -160,13 +166,14 @@ public sealed class FileService
         if(bytes==null)return "";
         if(bytes.AsSpan().StartsWith(new byte[]{0xFF,0xFE}))return Encoding.Unicode.GetString(bytes,2,bytes.Length-2);
         if(bytes.AsSpan().StartsWith(new byte[]{0xFE,0xFF}))return Encoding.BigEndianUnicode.GetString(bytes,2,bytes.Length-2);
-        var text=Encoding.UTF8.GetString(bytes);
+        string text;try{text=new UTF8Encoding(false,true).GetString(bytes);}catch(DecoderFallbackException){return "[Двоичный файл: "+bytes.Length+" байт]";}
+        if(text.Contains('\0'))return "[Двоичный файл: "+bytes.Length+" байт]";
         return text.TrimStart('\uFEFF');
     }
     void Save(Guid turn,List<Revision> log) { Directory.CreateDirectory(state); Atomic(Journal(turn),JsonSerializer.SerializeToUtf8Bytes(log)); }
     public void Apply(Guid turn, params Delta[] files)
     {
-        foreach(var f in files) if (!Same(Bytes(f.Path),f.Before)) throw new IOException("Конфликт версий: "+f.Path);
+        foreach(var f in files) if (!Same(Bytes(f.Path,8*1024*1024),f.Before)) throw new IOException("Конфликт версий: "+f.Path);
         var log=History(turn); log.Add(new(Guid.NewGuid(),files)); Save(turn,log);
         var done=new List<Delta>();
         try { foreach(var f in files) { Put(f.Path,f.After); done.Add(f); } }
@@ -199,7 +206,7 @@ public sealed class FileService
         var simulated=new Dictionary<string,byte[]?>(StringComparer.OrdinalIgnoreCase);
         foreach(var step in pending) foreach(var f in step.Files.Reverse())
         {
-            if(!simulated.TryGetValue(f.Path,out var current)) current=Bytes(f.Path);
+            if(!simulated.TryGetValue(f.Path,out var current)) current=Bytes(f.Path,8*1024*1024);
             if(!Same(current,f.After)) throw new IOException("После правки файл изменился: "+f.Path);
             simulated[f.Path]=f.Before;
         }
