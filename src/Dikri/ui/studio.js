@@ -312,12 +312,45 @@ async function changeChat(chat, properties) {
   S.chats = next.chats; S.title = next.title;
   $('#caption').textContent = S.title; history();
 }
+function deleteChatChoice(chat) {
+  const button = choice('Удалить чат…', () => requestDeleteChat(chat));
+  button.classList.add('danger'); button.disabled = busy; return button;
+}
+function requestDeleteChat(chat) {
+  if (busy) { notice('Сначала останови текущую задачу.'); return; }
+  const controls = el('div', '', 'dialog-actions');
+  const cancel = btn('Отмена', closeModal, 'secondary');
+  let version;
+  const remove = btn('Удалить чат', async () => {
+    if (busy) throw Error('Сначала останови текущую задачу.');
+    const current = S.id === chat.id;
+    if (current && !await safeSwitch()) return;
+    if (current) { queuePaused = true; await saveState(); }
+    const next = await rpc('deleteChat', { id: chat.id });
+    drafts.delete(chat.id);
+    localStorage.setItem('dikri.drafts', JSON.stringify([...drafts]));
+    queueItems = queueItems.filter(item => item.chatId !== chat.id); persistQueue();
+    const previousCount = navigation.slice(0, navigationAt + 1).filter(id => id !== chat.id).length;
+    navigation = navigation.filter(id => id !== chat.id); navigationAt = previousCount - 1;
+    if (current) { historyView = 'recent'; $('#chatfilter').value = ''; }
+    await state(next);
+    if (current) { attached = []; chips(); fill(drafts.get(S.id) || ''); hideMobileSidebar(); }
+    if (modalVersion === version) await closeModal();
+    notice('Чат удалён');
+  }, 'danger');
+  controls.append(cancel, remove);
+  const title = chat.title.length > 200 ? chat.title.slice(0, 200) + '…' : chat.title;
+  modal('Удалить чат?', el('p', '«' + title + '»'),
+    el('p', 'Сообщения и вложения будут удалены без возможности восстановления в Dikri. Файлы проекта останутся на компьютере.'), controls);
+  version = modalVersion; cancel.focus();
+}
 function chatMenu(anchor, chat) {
   menu(anchor, [
     choice('Переименовать…', async () => { const name = await ask('Название чата', chat.title); if (name) await changeChat(chat, { name }); }),
     choice(chat.pinned ? 'Открепить' : 'Закрепить', () => changeChat(chat, { pinned: !chat.pinned })),
     choice(chat.archived ? 'Вернуть из архива' : 'Архивировать', () => changeChat(chat, { archived: !chat.archived })),
-    choice('Создать копию чата', async () => { if (!busy) { const id = await rpc('forkChat', { id: chat.id }); await switchChat(id); } })
+    choice('Создать копию чата', async () => { if (!busy) { const id = await rpc('forkChat', { id: chat.id }); await switchChat(id); } }),
+    deleteChatChoice(chat)
   ]);
 }
 function drawQueue() {
@@ -830,6 +863,7 @@ Object.assign(actions, {
       choice('Создать копию чата', async () => { if (!busy) await switchChat(await rpc('forkChat', { id: S.id })); }),
       choice('Экспортировать диалог…', () => rpc('export'))
     ];
+    if (S.chats?.some(chat => chat.id === current.id)) items.push(deleteChatChoice(current));
     if (S.turns?.some(turn => turn.steps?.length)) items.unshift(choice('Развернуть действия агента', () => {
       document.querySelectorAll('#thread > details').forEach(detail => detail.open = true);
     }));

@@ -149,6 +149,20 @@ public sealed class Store(string folder)
     public void Save(Conversation chat) => Write(Path.Combine(folder, "chats", chat.Id + ".json"),
         JsonSerializer.SerializeToUtf8Bytes(chat));
 
+    public void DeleteChat(Guid id)
+    {
+        var root=Path.GetFullPath(folder);var directory=Path.Combine(root,"chats");
+        var path=Path.GetFullPath(Path.Combine(directory,id.ToString("D")+".json"));
+        if(!path.StartsWith(directory+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new IOException("Недопустимый путь истории.");
+        foreach(var entry in new[]{root,directory,path})
+            if((Directory.Exists(entry)||File.Exists(entry))&&FileService.IsRedirect(entry))throw new IOException("Удаление истории через ссылку недоступно.");
+        // Only this conversation's JSON is removed. Project directories,
+        // account settings, usage and other conversations are independent.
+        try{File.Delete(path);}
+        catch(IOException ex){throw new IOException("Не удалось удалить чат. Возможно, файл занят; повтори попытку.",ex);}
+        catch(UnauthorizedAccessException ex){throw new IOException("Нет доступа для удаления этого чата.",ex);}
+    }
+
     public List<Note> Notes()
     {
         var path = Path.Combine(folder, "notes.json");

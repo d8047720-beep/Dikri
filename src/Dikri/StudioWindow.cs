@@ -148,7 +148,7 @@ public sealed class StudioWindow : Window
         string S(string k)=>a[k]?.ToString()??"";
         int I(string k,int d=0)=>int.TryParse(S(k),out var n)?n:d;
         var ct=lifetime.Token;
-        if(active!=null && method is "openProject" or "newChat" or "detachProject" or "selectChat" or "model" or "key" or "send" or "undo" or "options" or "preferences" or "localSettings" or "localConnect")
+        if(active!=null && method is "openProject" or "newChat" or "detachProject" or "selectChat" or "deleteChat" or "model" or "key" or "send" or "undo" or "options" or "preferences" or "localSettings" or "localConnect")
             throw new IOException("Сначала останови текущую задачу.");
         FileService F()=>project??throw new IOException("Открой папку проекта.");
         switch(method){
@@ -222,6 +222,16 @@ public sealed class StudioWindow : Window
         case "newChat":chat=new();Attach(null);return State();
         case "detachProject":chat.Project=null;Attach(null);store.Save(chat);return State();
         case "selectChat":chat=chats.First(c=>c.Id.ToString()==S("id"));Attach(chat.Project);return State();
+        case "deleteChat":{
+            if(!Guid.TryParse(S("id"),out var id))throw new IOException("Некорректный идентификатор чата.");
+            var target=chats.FirstOrDefault(c=>c.Id==id)??throw new IOException("Чат не найден.");
+            bool current=chat.Id==id;
+            if(current&&editorDirty)throw new IOException("Сначала сохрани изменения в редакторе.");
+            store.DeleteChat(id);
+            chats.RemoveAll(c=>c.Id==id);
+            if(current){chat=chats.FirstOrDefault(c=>!c.Archived)??new();Attach(chat.Project);}
+            return State();
+        }
         case "chatMeta":{
             var target=chats.FirstOrDefault(c=>c.Id.ToString()==S("id")) ?? (chat.Id.ToString()==S("id")?chat:throw new IOException("Чат не найден."));
             if(a.ContainsKey("name")){

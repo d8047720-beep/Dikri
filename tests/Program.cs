@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 if(args.Contains("--commands")){await CommandChecks.Run();return;}
+if(args.Contains("--chats")){ChatChecks.Run();return;}
 if(args.Contains("--presentations")){await PresentationChecks.Run();return;}
 if(args.Contains("--universal-files")){await UniversalFileChecks.Run(args.Contains("--live"));return;}
 if(args.Contains("--local-provider")){int live=Array.IndexOf(args,"--local-model");await LocalProviderChecks.Run(live>=0?args[live+1]:null);return;}

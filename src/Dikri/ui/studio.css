@@ -154,6 +154,10 @@ dialog::backdrop { background: #07080cb8; }
 #dialogBody p { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
 .field-label { display: block; font-size: 12px; margin-bottom: 7px; }
 .dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+button.danger { color: var(--red); }
+button.danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+.dialog-actions button.danger { background: color-mix(in srgb, var(--red) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
+.dialog-actions button.danger:hover { background: color-mix(in srgb, var(--red) 20%, var(--panel)); }
 #dialogError { padding: 0 23px 15px; margin: 0; }
 .error { color: var(--red) !important; font-size: 12px; }
 .inline-status { color: var(--muted); font-size: 12px; min-height: 19px; margin-top: 12px; }
