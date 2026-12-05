@@ -4,6 +4,12 @@ public enum RequestIntent { Conversation, Action, Clarification }
 
 public static class AgentInstructions
 {
+    public static RequestIntent ParseRoute(string route)
+    {
+        var value=route.Trim().Trim('"','\'','`','*');
+        var label=System.Text.RegularExpressions.Regex.Match(value,@"^(CHAT|ACTION|CLARIFY)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+        return label.ToUpperInvariant() switch{"ACTION"=>RequestIntent.Action,"CLARIFY"=>RequestIntent.Clarification,_=>RequestIntent.Conversation};
+    }
     public static string Build(bool fileTools,IEnumerable<string> attachments,bool action=true,bool applicationTools=false)
     {
         const string conversation = """

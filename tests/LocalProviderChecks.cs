@@ -33,7 +33,7 @@ sealed class LocalFixtureTransport(Queue<object> events) : HttpMessageHandler
                 if(!messages.Any(m=>m?["tool_calls"] is JsonArray calls&&calls.Any(call=>(string?)call?["id"]==id)))throw new Exception("Unpaired tool result");
             }
         }
-        if(body["stream"]==null)return new(HttpStatusCode.OK){Content=JsonContent.Create(new{choices=new[]{new{message=new{content="ACTION",tool_calls=Array.Empty<object>()}}},usage=new{prompt_tokens=12,completion_tokens=1,total_tokens=13}})};
+        if(body["stream"]==null)return new(HttpStatusCode.OK){Content=JsonContent.Create(new{choices=new[]{new{message=new{content="ACTION: выполнить задачу",tool_calls=Array.Empty<object>()}}},usage=new{prompt_tokens=12,completion_tokens=1,total_tokens=13}})};
         object item=events.Dequeue();var delta=JsonSerializer.SerializeToNode(item)!;
         var chunks=new List<object>();
         if(delta["function_call"] is JsonObject call){
@@ -52,6 +52,7 @@ static class LocalProviderChecks
     public static async Task Run(string? liveModel=null)
     {
         void Check(bool good,string name){if(!good)throw new Exception(name);Console.WriteLine("OK "+name);}
+        Check(AgentInstructions.ParseRoute("ACTION: создать файл")==RequestIntent.Action&&AgentInstructions.ParseRoute("**CLARIFY**: уточнить")==RequestIntent.Clarification&&AgentInstructions.ParseRoute("NOT ACTION")==RequestIntent.Conversation,"routing accepts a leading label with explanation without matching unrelated text");
         foreach(var endpoint in new[]{"https://example.com","http://192.168.1.1:1234","http://user:pass@localhost:1234","http://127.0.0.1:1234/?token=secret","file:///test","http://127.0.0.1:1234/private"}){
             bool rejected=false;try{new LocalProviderSettings(true,endpoint).BaseUri();}catch(IOException){rejected=true;}Check(rejected,"nonlocal or unsafe endpoint blocked");
         }

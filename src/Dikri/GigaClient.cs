@@ -200,11 +200,7 @@ public sealed class GigaClient : IDisposable
             var result=await Request("chat/completions",new{model,messages,function_call="none",max_tokens=12,temperature=0},ct);
             route=((string?)result["choices"]?[0]?["message"]?["content"]??"").Trim().Trim('"');
         }
-        return route.ToUpperInvariant() switch {
-            "ACTION"=>RequestIntent.Action,
-            "CLARIFY"=>RequestIntent.Clarification,
-            _=>RequestIntent.Conversation
-        };
+        return AgentInstructions.ParseRoute(route);
     }
 
     public async Task<FileAttachment> GenerateImage(string prompt,CancellationToken ct)
