@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>20 вариантов Dikri</title>
+  <link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+  <header class="gallery-header">
+    <div><p class="gallery-brand">Dikri / дизайн интерфейса</p><h1>20 направлений. Найди своё.</h1><p class="gallery-intro">Открой любой вариант крупно. Отметь понравившиеся и сравни их рядом.</p></div>
+    <button class="compare-button" id="compare">Сравнить выбранные <span id="favorite-count">0</span></button>
+  </header>
+  <nav class="filters" aria-label="Фильтры"><button data-filter="all" class="active">Все 20</button><button data-filter="dark">Тёмные</button><button data-filter="light">Светлые</button><button data-filter="workspace">С рабочей областью</button><button data-filter="favorite">Мой выбор</button><span>Макеты с демонстрационными данными</span></nav>
+  <main class="gallery" id="gallery"></main>
+  <footer class="gallery-footer">Можно выбрать один вариант или собрать сочетание: например, компоновку 06, цвета 03 и поле ввода 08.</footer>
+  <dialog class="viewer" id="viewer">
+    <div class="viewer-head"><div><h2 id="viewer-title"></h2><p id="viewer-description"></p></div><div class="viewer-controls"><button id="previous" aria-label="Предыдущий вариант">←</button><button id="next" aria-label="Следующий вариант">→</button><button id="favorite">Отметить</button><button id="close-viewer">Закрыть</button></div></div>
+    <div id="viewer-content"></div><p class="viewer-note">В крупном макете можно открыть список моделей, свернуть историю, посмотреть действия и отправить пробную реплику. Это демонстрация интерфейса.</p>
+  </dialog>
+  <div class="gallery-toast" id="toast" role="status" hidden></div>
+  <script src="gallery.js"></script>
+</body>
+</html>
