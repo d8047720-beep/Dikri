@@ -17,6 +17,9 @@ sealed class LocalFixtureTransport(Queue<object> events) : HttpMessageHandler
 {
     public int ToolResults;
     public bool CutStream;
+    public string Route="ACTION: выполнить задачу";
+    public List<JsonObject> Requests {get;}=[];
+    public Func<Exception>? StreamFailure;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -24,6 +27,7 @@ sealed class LocalFixtureTransport(Queue<object> events) : HttpMessageHandler
         if(request.RequestUri.AbsolutePath=="/v1/models")return new(HttpStatusCode.OK){Content=JsonContent.Create(new{data=new[]{new{id="fixture-4b"}}})};
         if(request.RequestUri.AbsolutePath=="/api/v1/models")return new(HttpStatusCode.OK){Content=JsonContent.Create(new{models=new object[]{new{type="llm",key="fixture-4b",display_name="Fixture 4B",capabilities=new{trained_for_tool_use=true},loaded_instances=Array.Empty<object>()},new{type="embedding",key="embedding",display_name="Embedding"}}})};
         var body=await request.Content!.ReadFromJsonAsync<JsonObject>(ct)??throw new Exception("Missing request");
+        Requests.Add(body);
         if(body["model"]!.ToString()!="fixture-4b"||body["functions"]!=null||body["tools"] is not JsonArray)throw new Exception("Wrong local request format");
         var messages=body["messages"]!.AsArray();
         foreach(var message in messages){
@@ -33,7 +37,8 @@ sealed class LocalFixtureTransport(Queue<object> events) : HttpMessageHandler
                 if(!messages.Any(m=>m?["tool_calls"] is JsonArray calls&&calls.Any(call=>(string?)call?["id"]==id)))throw new Exception("Unpaired tool result");
             }
         }
-        if(body["stream"]==null)return new(HttpStatusCode.OK){Content=JsonContent.Create(new{choices=new[]{new{message=new{content="ACTION: выполнить задачу",tool_calls=Array.Empty<object>()}}},usage=new{prompt_tokens=12,completion_tokens=1,total_tokens=13}})};
+        if(body["stream"]==null)return new(HttpStatusCode.OK){Content=JsonContent.Create(new{choices=new[]{new{message=new{content=Route,tool_calls=Array.Empty<object>()}}},usage=new{prompt_tokens=12,completion_tokens=1,total_tokens=13}})};
+        if(StreamFailure!=null)throw StreamFailure();
         object item=events.Dequeue();var delta=JsonSerializer.SerializeToNode(item)!;
         var chunks=new List<object>();
         if(delta["function_call"] is JsonObject call){

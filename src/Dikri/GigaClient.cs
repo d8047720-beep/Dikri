@@ -189,7 +189,8 @@ public sealed class GigaClient : IDisposable
         var messages=new List<object>{new{role="system",content=AgentInstructions.Routing}};
         foreach(var turn in chat.Turns.TakeLast(3)){
             messages.Add(new{role="user",content=turn.Question});
-            messages.Add(new{role="assistant",content=turn.Answer[..Math.Min(turn.Answer.Length,300)]});
+            var answer=ConversationContext.AnswerForModel(turn);
+            messages.Add(new{role="assistant",content=answer[..Math.Min(answer.Length,300)]});
         }
         messages.Add(new{role="user",content=question});
         string route;

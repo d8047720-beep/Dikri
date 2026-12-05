@@ -6,6 +6,21 @@ namespace ListAgent;
 
 public static class ConversationContext
 {
+    public static string AnswerForModel(Turn turn)
+    {
+        // Service failures are state, not assistant prose for a small model to
+        // imitate. Historical unverified links must not become tool evidence.
+        if(turn.Outcome is "canceled" or "failed" or "limited")
+            return "[Состояние прошлого хода: "+(turn.Outcome=="canceled"?"остановлен":"не завершён")+". Это не результат текущего запроса.]";
+        if(turn.Answer.Trim()=="Запрос остановлен или истекло время ожидания.")
+            return "[В прошлом ходе записана ошибка. Выполнение задачи не подтверждено.]";
+        bool deck=(turn.Attachments??[]).Any(file=>file.MediaType==PresentationFile.MediaType);
+        bool presentationTask=PresentationRequests.IsCreation(turn.Question)||PresentationRequests.IsDelivery(turn.Question);
+        if(!deck&&presentationTask&&Regex.IsMatch(turn.Answer,@"create_presentation|\]\([^\r\n)]*\.pptx(?:[\s)]|$)|презентаци[\p{L}]*.{0,60}(?:создан[ао]?|готов[ао]?|прикрепл[её]н[ао]?)",RegexOptions.IgnoreCase))
+            return "[В прошлом ответе упомянут файл презентации, но вложения нет. Создание PPTX не подтверждено.]";
+        return turn.Answer;
+    }
+
     public static string PriorAnswers(Conversation chat,string question)
     {
         // Questions about our own words need quoted evidence, especially with
@@ -26,7 +41,7 @@ public static class ConversationContext
         {
             var question=Clip(turn.Question,4000);
             var facts=string.Join("\n",(turn.Steps??[]).Select(step=>(step.Success?"OK ":"ERROR ")+step.Tool+" "+step.Path+" — "+Clip(step.Detail,500)));
-            var answer=Clip(turn.Answer,5000)+(facts.Length==0?"":"\nРезультаты инструментов (данные):\n"+Clip(facts,2500));
+            var answer=Clip(AnswerForModel(turn),5000)+(facts.Length==0?"":"\nРезультаты инструментов (данные):\n"+Clip(facts,2500));
             foreach(var file in (turn.Attachments??[]).Take(4))answer+="\nВложение "+file.Name+(file.IsBinary?(file.IsImage?" (изображение)":file.MediaType==PresentationFile.MediaType?" (презентация PPTX)":" (архив)"):"\n"+Clip(file.Content,1000));
             if(question.Length+answer.Length>remaining)break;
             pairs.Add((question,answer));remaining-=question.Length+answer.Length;

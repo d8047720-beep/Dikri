@@ -61,10 +61,24 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
         var attachTool=Tool("attach_file","Отправляет готовый текстовый файл в чат. name — имя с расширением, content — полное содержимое.","name","content");
         var openTool=Tool("open_file","Открывает вложенный файл в отдельном окне просмотра приложения. name — точное имя вложения. Также открывает текстовый файл проекта.","name");
         var imageTool=Tool("generate_image","Генерирует настоящее растровое изображение через GigaChat и прикрепляет его к ответу. Для просьб нарисовать или сгенерировать предмет, животное, пейзаж используй этот инструмент. prompt — описание картинки.","prompt");
-        var slidesTool=Tool("create_presentation","Создаёт настоящий редактируемый PowerPoint PPTX и прикрепляет файл. slides — JSON-строка массива объектов {title,body}, 1–24 слайда; body — короткий текст с переносами строк. name — имя .pptx. Не используй attach_file для PPTX.","name","title","slides");
+        var slidesTool=LocalInferenceClient.IsLocal(model)?PresentationRequests.LocalTool():Tool("create_presentation","Создаёт настоящий редактируемый PowerPoint PPTX и прикрепляет файл. slides — JSON-строка массива объектов {title,body}, 1–24 слайда; body — короткий текст с переносами строк. name — имя .pptx. Не используй attach_file для PPTX.","name","title","slides");
         bool changed=false;
         Turn End(string text,string outcome="completed")=>new(question,text,steps.Select(s=>s.Tool+" "+s.Path).ToArray(),model){Outcome=outcome,Checkpoint=changed?id:null,Seconds=watch.Elapsed.TotalSeconds,Steps=steps,Attachments=attachments};
         void Record(string tool,string path,string detail,bool success=true){var step=new AgentStep(tool,path,detail){Success=success};steps.Add(step);emit("step",step);}
+        var presentationTask=PresentationRequests.CreationTask(chat,question);
+        if(ct.IsCancellationRequested)return End("Задача остановлена.","canceled");
+        if(presentationTask!=null&&PresentationRequests.IsDelivery(question)&&policy.Permits("create_presentation")){
+            var prior=chat.Turns.LastOrDefault()?.Attachments?.LastOrDefault(file=>file.MediaType==PresentationFile.MediaType);
+            if(prior!=null){
+                try{
+                    ct.ThrowIfCancellationRequested();
+                    var receipt=PresentationRequests.Receipt(prior);
+                    attachments.Add(prior);Record("create_presentation",prior.Name,"Повторно прикреплена готовая презентация.");
+                    return End(receipt);
+                }catch(OperationCanceledException) when(ct.IsCancellationRequested){return End("Задача остановлена.","canceled");}
+                catch(Exception ex) when(ex is IOException or FormatException){ /* Invalid old attachment: regenerate from the task. */ }
+            }
+        }
         async Task<ApplicationLaunchResult> LaunchApplication(string appId){
             if(applications==null)throw new IOException("Запуск приложений недоступен в этом сеансе.");
             if(!policy.Permits("open_application"))throw new IOException("Запуск программ отключён в текущих разрешениях.");
@@ -97,8 +111,8 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
             }
         }
         RequestIntent intent;
-        try{intent=await api.ClassifyRequest(chat,question,model,ct);}
-        catch(OperationCanceledException) when(ct.IsCancellationRequested){return new Turn(question,"Задача остановлена.",[],model){Outcome="canceled",Seconds=watch.Elapsed.TotalSeconds};}
+        try{intent=presentationTask!=null?RequestIntent.Action:await api.ClassifyRequest(chat,question,model,ct);}
+        catch(OperationCanceledException){return End(ct.IsCancellationRequested?"Задача остановлена.":"Истекло время ожидания ответа модели. Повтори запрос.",ct.IsCancellationRequested?"canceled":"failed");}
         // Routing selects tool availability; it must not replace a conversational
         // answer with a canned refusal when the classifier misunderstands a reply.
         // A truly ambiguous single fragment can be clarified without inventing
@@ -127,17 +141,37 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
         if(!useTools)msgs[0]["content"]+=ConversationContext.PriorAnswers(chat,question);
         msgs.AddRange(ConversationContext.Build(chat));
         msgs.Add(new(){["role"]="user",["content"]=question});
-        string lastCall="";int repeated=0,consecutiveErrors=0;
+        if(presentationTask!=null){
+            if(!policy.Permits("create_presentation"))return End("Создание презентаций отключено в режиме только чтения. Разреши создание файлов и повтори запрос.","failed");
+            msgs[0]["content"]+="\nТекущая задача — создать и прикрепить настоящий PPTX инструментом create_presentation. Если число слайдов не задано, подготовь 5–7 содержательных слайдов. Когда материал готов, вызови инструмент с полным текстом слайдов. Не имитируй его результат текстом, ссылкой или JSON в ответе. Ошибки и ссылки из прошлых ответов не подтверждают создание файла.";
+            if(presentationTask!=question)msgs.Add(new(){["role"]="user",["content"]="Прикрепи настоящий PPTX по исходной задаче: "+presentationTask});
+        }
+        string lastCall="";int repeated=0,consecutiveErrors=0,presentationRepairs=0;
         try{
         for(int n=0;n<24;n++){
             ct.ThrowIfCancellationRequested();
-            var answer=await api.Stream(msgs,tools,model,s=>emit("token",s),ct);
+            var answer=await api.Stream(msgs,tools,model,s=>{if(presentationTask==null)emit("token",s);},ct);
             string body=(string?)answer["content"]??"";var call=answer["function_call"] as JsonObject;bool fallback=false;
             if(call==null && body.TrimStart().StartsWith('{')){
                 try{var j=JsonNode.Parse(body);if(j?["tool"]!=null && j["arguments"] is JsonObject){call=new(){["name"]=(string?)j["tool"],["arguments"]=j["arguments"]!.DeepClone()};fallback=true;}}catch(JsonException){}
             }
             if(call==null || !useTools){
                 if(useTools&&steps.Count>0&&!steps.Any(s=>s.Success))return End("Действие не выполнено. "+steps.Last().Detail,"failed");
+                if(presentationTask!=null){
+                    var deck=attachments.LastOrDefault(file=>file.MediaType==PresentationFile.MediaType);
+                    if(deck!=null){
+                        var receipt=PresentationRequests.Receipt(deck);
+                        var previewed=steps.LastOrDefault(step=>step.Tool=="open_file"&&step.Success);
+                        if(previewed!=null)receipt+="\n"+previewed.Detail;
+                        var failure=steps.LastOrDefault(step=>!step.Success);
+                        return End(receipt+(failure!=null?"\nНе выполнено: "+failure.Detail:""),failure!=null?"failed":"completed");
+                    }
+                    if(presentationRepairs++==0){
+                        msgs.Add(new(){["role"]="user",["content"]="Файл ещё не создан: в этом ходе нет вложения PPTX. Выполни текущую задачу через вызов create_presentation с name, title и slides. Текстовое обещание или ссылка не создают файл."});
+                        continue;
+                    }
+                    return End("Модель не вызвала инструмент создания презентации. Файл не создан. Повтори задачу или выбери другую модель.","failed");
+                }
                 if(terminalOpening&&steps.LastOrDefault(s=>s.Tool=="open_terminal"&&s.Success) is AgentStep opened)return End(opened.Detail);
                 if(steps.All(s=>s.Tool is "find_applications" or "open_application")&&steps.LastOrDefault(s=>s.Tool=="open_application") is AgentStep appOpened)
                     return End(appOpened.Detail,appOpened.Success?"completed":"failed");
@@ -154,7 +188,7 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                 if(!advertised.Contains(name)||!policy.Permits(name))throw new IOException("Этот инструмент отключён текущими разрешениями: "+name);
                 if(openingOnly && name is "create_file" or "write_file" or "edit_file" or "delete_file" or "delete_directory" or "rename_file")
                     throw new IOException("Запрошен поиск или открытие папки. Изменение файлов не выполнено.");
-                if(files==null && hasFileTools && name is not ("generate_image" or "attach_file" or "open_file" or "read_url" or "find_applications" or "open_application")){
+                if(files==null && hasFileTools && name is not ("generate_image" or "create_presentation" or "attach_file" or "open_file" or "read_url" or "find_applications" or "open_application")){
                     files=ensureWorkspace?.Invoke();
                     if(files!=null)locations=folderLocations??new WindowsFolders(files.Root);
                 }
@@ -304,6 +338,7 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
             }catch(Exception ex) when(ex is not OperationCanceledException || !ct.IsCancellationRequested){success=false;detail=ex is OperationCanceledException?"Время ожидания инструмента истекло.":ex.Message;result=new {error=detail};}
             var json=JsonSerializer.Serialize(result,new JsonSerializerOptions{Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});if(detail.Length==0)detail=json[..Math.Min(1200,json.Length)];
             var step=new AgentStep(name,path,detail){Success=success};steps.Add(step);emit("step",step);
+            if(success&&name=="create_presentation"&&presentationTask!=null&&!PresentationRequests.NeedsFollowUp(presentationTask))return End(PresentationRequests.Receipt(attachments.Last(file=>file.MediaType==PresentationFile.MediaType)));
             consecutiveErrors=success?0:consecutiveErrors+1;
             if(consecutiveErrors>=4)return End("Несколько действий подряд завершились ошибкой. Выполнение приостановлено. Последняя ошибка: "+detail,"failed");
             msgs.Add(answer);
@@ -311,7 +346,10 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                 new(){["role"]="function",["name"]=name,["content"]=json.Length<=18000?json:JsonSerializer.Serialize(new{truncated=true,preview=json[..17500]})});
         }
         return End("Достигнут предел шагов. Можно продолжить задачу следующим сообщением.","limited");
-        }catch(Exception ex) when(steps.Count>0 || ex is OperationCanceledException){return End(Errors.Describe(ex),ex is OperationCanceledException?"canceled":"failed");}
+        }catch(Exception ex) when(steps.Count>0 || ex is OperationCanceledException){
+            bool canceled=ex is OperationCanceledException&&ct.IsCancellationRequested;
+            return End(canceled?"Задача остановлена.":ex is OperationCanceledException?"Истекло время ожидания ответа модели. Повтори запрос.":Errors.Describe(ex),canceled?"canceled":"failed");
+        }
     }
 }
 
