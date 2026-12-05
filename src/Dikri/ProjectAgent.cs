@@ -171,6 +171,10 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                     if(!await approve(new(name,uri.AbsoluteUri,"","Прочитать текст страницы. Сайт получит IP-адрес компьютера; ключ GigaChat не передаётся."),ct))throw new IOException("Чтение страницы отклонено.");
                     result=await WebReader.Read(uri,ct);detail="Прочитана страница "+uri.Host;
                 }else if(name=="generate_image"){
+                    if(LocalInferenceClient.IsLocal(model)){
+                        if(!api.HasCloudCredentials)throw new IOException("Эта локальная модель не генерирует картинки. Для generate_image подключи GigaChat; файлы, команды, приложения и презентации работают локально.");
+                        if(!await approve(new(name,"GigaChat","","Создание изображения использует облачный GigaChat. Описание будет отправлено в Сбер, возможен расход токенов.\n\n"+Field("prompt")),ct))throw new IOException("Облачная генерация изображения отклонена.");
+                    }
                     var image=await api.GenerateImage(Field("prompt"),ct);
                     attachments.Add(image);detail="Изображение прикреплено: "+image.Name;
                     result=new {attached=true,filename=image.Name,media_type=image.MediaType};

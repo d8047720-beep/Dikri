@@ -52,6 +52,7 @@ public sealed class StudioWindow : Window
         Closed+=(_,_)=>frame?.Dispose();
         StateChanged+=(_,_)=>Emit("windowState",WindowInfo());
         Content=web;client=new(store);model=store.ReadModel();chats=store.LoadChats();options=store.ReadOptions();preferences=store.ReadPreferences();chat=chats.FirstOrDefault(c=>!c.Archived)??new();
+        client.Local.Status=label=>Emit("localStatus",label);
         Attach(chat.Project);
         sberReport=store.ReadSberReport();
         Loaded+=async (_,_)=>{try{
@@ -91,7 +92,7 @@ public sealed class StudioWindow : Window
         watcher.Changed+=Changed;watcher.Created+=Changed;watcher.Deleted+=Changed;watcher.Renamed+=Changed;watcher.EnableRaisingEvents=true;
     }
     object WindowInfo()=>new {maximized=WindowState==WindowState.Maximized};
-    object State()=>new {id=chat.Id,title=chat.Title,project=project?.Root,turns=chat.Turns,models,model,key=store.HasKey,options,preferences,warnings=store.Warnings,window=WindowInfo(),
+    object State()=>new {id=chat.Id,title=chat.Title,project=project?.Root,turns=chat.Turns,models,model,key=store.HasKey,options,preferences,localProvider=client.Local.Settings,localModels=client.Local.Models,warnings=store.Warnings,window=WindowInfo(),
         chats=chats.Select(c=>new {id=c.Id,title=c.Title,project=c.Project,pinned=c.Pinned,archived=c.Archived}),ide=project!=null && File.Exists(project.StatePath)?JsonNode.Parse(File.ReadAllText(project.StatePath)):null};
     void Send(object message){if(!closing)web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message,Json));}
     void Emit(string name,object value){if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(()=>Emit(name,value));return;}Send(new {evt=name,value});}
@@ -147,7 +148,7 @@ public sealed class StudioWindow : Window
         string S(string k)=>a[k]?.ToString()??"";
         int I(string k,int d=0)=>int.TryParse(S(k),out var n)?n:d;
         var ct=lifetime.Token;
-        if(active!=null && method is "openProject" or "newChat" or "detachProject" or "selectChat" or "model" or "key" or "send" or "undo" or "options" or "preferences")
+        if(active!=null && method is "openProject" or "newChat" or "detachProject" or "selectChat" or "model" or "key" or "send" or "undo" or "options" or "preferences" or "localSettings" or "localConnect")
             throw new IOException("Сначала останови текущую задачу.");
         FileService F()=>project??throw new IOException("Открой папку проекта.");
         switch(method){
@@ -185,6 +186,13 @@ public sealed class StudioWindow : Window
         }
         case "editorDirty":editorDirty=a["dirty"]?.GetValue<bool>()??false;return true;
         case "models": models=await client.GetChatModels(ct);return models;
+        case "modelCatalog":models=await client.GetChatModels(ct);return new{models,localModels=client.Local.Models,notice=client.ModelNotice};
+        case "localSettings":{
+            var next=new LocalProviderSettings(a["enabled"]?.GetValue<bool>()??false,S("endpoint"),a["autoStart"]?.GetValue<bool>()??true);
+            client.Local.Configure(next);models=[];return next;
+        }
+        case "localConnect":return await client.Local.Discover(ct,true);
+        case "checkConnection":await client.CheckConnection(ct);return true;
         case "model":if(models.Length>0&&!models.Contains(S("model")))throw new IOException("Модель недоступна.");store.SaveModel(S("model"));model=S("model");return model;
         case "key":store.SetKey(S("key"));client.ResetToken();models=[];return true;
         case "importContext":{
@@ -240,7 +248,7 @@ public sealed class StudioWindow : Window
         case "stop":active?.Cancel();return true;
         case "approval":if(pending!=null && S("id")==approvalId){if(S("decision")=="always")allowed.Add(S("scope"));pending.TrySetResult(S("decision") is "yes" or "always");}return true;
         case "send":{
-            if(!store.HasKey)throw new IOException("Добавь ключ в настройках подключения.");
+            if(!store.HasKey&&!LocalInferenceClient.IsLocal(model))throw new IOException("Выбери локальную модель или добавь ключ GigaChat в настройках подключения.");
             string q=S("text").Trim();if(q.Length is 0 or > 36000)throw new IOException("Сообщение должно содержать до 36000 символов.");
             using var run=CancellationTokenSource.CreateLinkedTokenSource(ct);active=run;
             try{var agent=new ProjectAgent(client,project,Approve,Emit,OpenFile,OpenDirectory,null,EnsureWorkspace,options,preferences,ShowTerminal,applications);

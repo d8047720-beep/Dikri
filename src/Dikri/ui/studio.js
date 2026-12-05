@@ -371,6 +371,12 @@ function updateControls() {
 }
 function modelTitle(model) {
   if (!model) return 'Модель';
+  if (model.startsWith('local::')) {
+    if (/parable/i.test(model)) return 'Parable 4B';
+    if (/qwen3\.5.*4b/i.test(model)) return 'Qwen3.5 4B';
+    if (/qwen3.*14b/i.test(model)) return 'Qwen3 14B';
+    return S.localModels?.find(item => item.id === model)?.name || model.slice(7);
+  }
   const match = model.match(/^GigaChat-(\d+)(?:-(.+))?$/i);
   return match ? (match[2]?.replaceAll('-', ' ') || 'Базовая') + ' ' + match[1] : model;
 }
@@ -509,7 +515,7 @@ async function send(queued = null) {
     attached = []; chips(); fill(''); persistQueue(); return;
   }
   if (!queued) queuePaused = false;
-  if (!S.key) { connectionSettings(); return; }
+  if (!S.key && !S.model?.startsWith('local::')) { connectionSettings(); return; }
   if (catalog.length && !catalog.includes(S.model)) { actions.models(); return; }
   const context = queued?.attached ?? attached.map(item => ({ ...item }));
   let question = draft;
@@ -557,6 +563,8 @@ function approval(value) {
   if (dirty) box.append(el('p', 'В редакторе есть несохранённые изменения. Сохрани файл и повтори действие.'));
   if (proposal.tool === 'run_command') {
     box.append(el('p', 'Команда запустится в рабочей папке с правами твоей учётной записи.'), el('pre', proposal.command));
+  } else if (proposal.tool === 'generate_image') {
+    box.append(el('p', proposal.after));
   } else if (proposal.tool === 'open_application') {
     box.append(el('p', 'Программа запустится с правами твоей учётной записи Windows.'), el('pre', proposal.after));
   } else if(['open_directory','read_directory','delete_directory','read_url'].includes(proposal.tool)) {
@@ -588,6 +596,7 @@ stream.addEventListener('message', event => {
   }
   const value = message.value;
   switch (message.evt) {
+    case 'localStatus': if (busy) $('#activity').textContent = value; break;
     case 'windowState': syncWindowState(value); break;
     case 'showTerminal': run(() => showAgentTerminal(value)); break;
     case 'workspace': S.project = value; updateControls(); break;
@@ -638,40 +647,83 @@ function connectionSettings(container = null) {
     await rpc('key', { key: field.input.value });
     field.input.value = ''; S.key = true; updateControls();
     feedback.textContent = 'Ключ сохранён. Проверяю связь…';
-    await loadModels(); feedback.textContent = 'Подключено. Доступно моделей · ' + catalog.length;
+    await rpc('checkConnection'); await loadModels(); feedback.textContent = 'GigaChat подключён.';
   }, 'primary'), btn('Проверить связь', async () => {
     feedback.textContent = 'Подключаюсь…';
-    await loadModels(); feedback.textContent = 'Подключено. Доступно моделей · ' + catalog.length;
+    await rpc('checkConnection'); await loadModels(); feedback.textContent = 'GigaChat подключён.';
   }, 'secondary'));
   buttons.firstChild.disabled = busy; buttons.firstChild.dataset.requiresIdle = '';
-  const nodes = [el('p', S.key ? 'Ключ уже сохранён. Здесь можно заменить его или проверить соединение.' :
-    'Добавь ключ своего проекта GigaChat API, чтобы начать работу.'), field.wrapper, buttons, feedback];
+  const nodes = [localConnectionSettings(), el('h3', 'GigaChat'), el('p', S.key ? 'Ключ уже сохранён. Здесь можно заменить его или проверить соединение.' :
+    'Для облачных моделей добавь ключ своего проекта GigaChat API.'), field.wrapper, buttons, feedback];
   if (container instanceof Element) container.append(...nodes);
-  else modal('Подключение к GigaChat', ...nodes);
+  else modal('Подключения', ...nodes);
+}
+function localConnectionSettings() {
+  const area = el('section', '', 'local-connection');
+  const config = S.localProvider || { endpoint: 'http://127.0.0.1:1234', autoStart: true };
+  const address = labeledInput('Адрес локального сервера', 'http://127.0.0.1:1234');
+  address.input.value = config.endpoint;
+  const auto = el('label', '', 'plugin-option'), check = el('input'); check.type = 'checkbox'; check.checked = config.autoStart !== false;
+  const text = el('span'); text.append(el('strong', 'Запускать движок по запросу'), el('small', 'Если Bionic закрыт, Dikri попробует запустить его локальный API в фоне.'));
+  auto.append(check, text);
+  const status = el('p', config.enabled ? 'Подключение настроено. Модели доступны в списке выбора.' : 'Ключ API не нужен. Сообщения обрабатываются на ноутбуке.', 'settings-note');
+  status.setAttribute('role', 'status');
+  const controls = el('div', '', 'dialog-actions');
+  const connect = btn('Подключить Bionic', async () => {
+    connect.disabled = true; status.textContent = 'Подключаюсь к локальному движку…';
+    try {
+      S.localProvider = await rpc('localSettings', { enabled: true, endpoint: address.input.value.trim(), autoStart: check.checked });
+      const found = await rpc('localConnect'); await loadModels();
+      status.textContent = 'Доступно локальных моделей · ' + found.length; disable.hidden = false;
+    } catch (error) { status.textContent = error.message; throw error; }
+    finally { connect.disabled = busy; }
+  }, 'primary');
+  const disable = btn('Отключить', async () => {
+    S.localProvider = await rpc('localSettings', { enabled: false, endpoint: address.input.value.trim(), autoStart: check.checked });
+    await loadModels(); disable.hidden = true; status.textContent = 'Локальные модели отключены.';
+  }, 'secondary');
+  disable.hidden = !config.enabled;
+  for (const button of [connect, disable]) { button.disabled = busy; button.dataset.requiresIdle = ''; }
+  controls.append(connect, disable);
+  area.append(el('h3', 'Модели на ноутбуке'), el('p', 'Bionic · те же инструменты агента, файлы, команды и приложения. Картинки через GigaChat запрашивают отдельное подтверждение.'), address.wrapper, auto, controls, status);
+  return area;
 }
 function models() {
   const list = el('div', '', 'model-list');
   const available = [...new Set(catalog.length ? catalog : [S.model])].filter(Boolean)
     .sort((a, b) => Number(b.match(/^GigaChat-(\d+)/)?.[1] || 0) - Number(a.match(/^GigaChat-(\d+)/)?.[1] || 0));
-  for (const model of available) {
+  for (const [label, local] of [['На ноутбуке', true], ['GigaChat', false]]) {
+  const group = available.filter(model => model.startsWith('local::') === local);
+  if (!group.length) continue;
+  list.append(el('div', label, 'model-group-label'));
+  for (const model of group) {
     const button = btn('', async () => {
       S.model = await rpc('model', { model }); closePopup(true); updateControls();
     }, 'model-option' + (model === S.model ? ' selected' : ''));
-    button.append(el('span', modelTitle(model)));
+    const text = el('span', '', 'model-option-text'); text.append(el('span', modelTitle(model)));
+    if (local) {
+      const info = S.localModels?.find(item => item.id === model);
+      text.append(el('small', info?.sizeBytes > 6000000000 ? 'Локально · больше RAM, медленнее' : 'Локально · инструменты агента'));
+    }
+    button.append(text);
     if (model === S.model) button.append(icon('check'));
     button.title = modelTitle(model); button.dataset.model = model;
     button.setAttribute('role', 'menuitemradio'); button.setAttribute('aria-checked', String(model === S.model));
     list.append(button);
+  }
   }
   if (!available.length) list.append(el('p', 'Список пока пуст', 'empty-note'));
   const heading = el('div', 'Модель', 'picker-heading');
   const refresh = btn('', async () => { await loadModels(); closePopup(); models(); }, 'picker-refresh');
   refresh.append(icon('refresh')); refresh.title = 'Обновить модели'; refresh.setAttribute('aria-label', refresh.title);
   heading.append(refresh);
-  menu($('#model'), [heading, list], { className: 'model-picker', label: 'Выбор модели', alignEnd: true });
+  const nodes = [heading, list];
+  if (S.modelNotice) nodes.push(el('p', S.modelNotice, 'model-picker-note'));
+  menu($('#model'), nodes, { className: 'model-picker', label: 'Выбор модели', alignEnd: true });
 }
 async function loadModels() {
-  catalog = await rpc('models'); updateControls();
+  const result = await rpc('modelCatalog');
+  catalog = result.models; S.localModels = result.localModels; S.modelNotice = result.notice; updateControls();
 }
 Object.assign(actions, {
   send, stop, settings, models,
@@ -853,6 +905,6 @@ window.addEventListener('DOMContentLoaded', () => run(async () => {
   queuePaused = true;
   await state(await rpc('state')); fill(drafts.get(S.id) || '');
   if (S.warnings?.length) modal('Не все данные удалось загрузить', ...S.warnings.map(warning => el('p', warning)));
-  if (S.key) await loadModels();
+  await loadModels();
 }));
 

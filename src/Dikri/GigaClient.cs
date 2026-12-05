@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace ListAgent;
@@ -26,16 +27,21 @@ public sealed class GigaClient : IDisposable
     readonly Store credentials;
     readonly HttpClient http;
     public UsageTracker Usage { get; }
+    public LocalInferenceClient Local {get;}
+    public string? ModelNotice {get;private set;}
+    public bool HasCloudCredentials=>credentials.HasKey;
     public GigaClient(Store credentials) : this(credentials, new HttpClientHandler
     {
         AllowAutoRedirect = false,
         ServerCertificateCustomValidationCallback = VerifyServer
     }) { }
 
-    internal GigaClient(Store credentials, HttpMessageHandler transport)
+    internal GigaClient(Store credentials, HttpMessageHandler transport):this(credentials,transport,null) { }
+    internal GigaClient(Store credentials, HttpMessageHandler transport,HttpMessageHandler? localTransport)
     {
         this.credentials = credentials;
         Usage=new(credentials);
+        Local=new(credentials,Usage,localTransport);
         http = new HttpClient(transport) { Timeout = TimeSpan.FromSeconds(75) };
     }
     string token = "";
@@ -123,7 +129,7 @@ public sealed class GigaClient : IDisposable
         return true;
     }
 
-    public async Task<string[]> GetChatModels(CancellationToken ct)
+    async Task<string[]> CloudChatModels(CancellationToken ct)
     {
         var reply = await Request("models", null, ct);
         var ids = new List<string>();
@@ -142,8 +148,22 @@ public sealed class GigaClient : IDisposable
 
     public async Task CheckConnection(CancellationToken ct)
     {
-        if ((await GetChatModels(ct)).Length == 0)
+        if ((await CloudChatModels(ct)).Length == 0)
             throw new InvalidDataException("В проекте нет доступных моделей для чата.");
+    }
+    public async Task<string[]> GetChatModels(CancellationToken ct)
+    {
+        Exception? cloudError=null;
+        async Task<string[]> Cloud(){
+            if(!credentials.HasKey)return [];
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            try{return await CloudChatModels(timeout.Token);}catch(Exception ex) when(!ct.IsCancellationRequested){cloudError=ex;return [];}
+        }
+        var cloud=Cloud();var local=Local.Discover(ct);await Task.WhenAll(cloud,local);
+        var result=cloud.Result.Concat(local.Result.Select(model=>model.Id)).Distinct().ToArray();
+        ModelNotice=cloudError!=null?"GigaChat сейчас недоступен. Локальные модели работают независимо от него.":Local.Notice;
+        if(result.Length==0&&cloudError!=null)throw cloudError;
+        return result;
     }
 
     public async Task<BalanceResult> GetBalance(CancellationToken ct)
@@ -172,8 +192,14 @@ public sealed class GigaClient : IDisposable
             messages.Add(new{role="assistant",content=turn.Answer[..Math.Min(turn.Answer.Length,300)]});
         }
         messages.Add(new{role="user",content=question});
-        var result=await Request("chat/completions",new{model,messages,function_call="none",max_tokens=12,temperature=0},ct);
-        string route=((string?)result["choices"]?[0]?["message"]?["content"]??"").Trim().Trim('"');
+        string route;
+        if(LocalInferenceClient.IsLocal(model)){
+            var nodes=JsonSerializer.SerializeToNode(messages)!.AsArray().Select(node=>node!.AsObject()).ToList();
+            var reply=await Local.Complete(nodes,[],model,16,ct);route=((string?)reply["content"]??"").Trim().Trim('"');
+        }else{
+            var result=await Request("chat/completions",new{model,messages,function_call="none",max_tokens=12,temperature=0},ct);
+            route=((string?)result["choices"]?[0]?["message"]?["content"]??"").Trim().Trim('"');
+        }
         return route.ToUpperInvariant() switch {
             "ACTION"=>RequestIntent.Action,
             "CLARIFY"=>RequestIntent.Clarification,
@@ -221,6 +247,7 @@ public sealed class GigaClient : IDisposable
     public async Task<JsonObject> Complete(List<JsonObject> messages, object[] tools, CancellationToken ct,
         string model = DefaultModel)
     {
+        if(LocalInferenceClient.IsLocal(model))return await Local.Complete(messages,tools,model,1536,ct);
         var reply = await Request("chat/completions",
             new { model, messages, functions = tools, function_call = "auto", max_tokens = 1536 }, ct);
         return reply["choices"]?[0]?["message"]?.AsObject() ?? throw new InvalidDataException("В ответе GigaChat нет сообщения.");
@@ -228,6 +255,7 @@ public sealed class GigaClient : IDisposable
 
     public async Task<JsonObject> Stream(List<JsonObject> messages, object[] tools, string model, Action<string> onText, CancellationToken ct)
     {
+        if(LocalInferenceClient.IsLocal(model))return await Local.Stream(messages,tools,model,onText,ct);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromMinutes(3));
         for(int attempt=0;;attempt++)
@@ -269,7 +297,7 @@ public sealed class GigaClient : IDisposable
         }
     }
 
-    public void Dispose() => http.Dispose();
+    public void Dispose(){Local.Dispose();http.Dispose();}
 }
 
 public sealed class GigaApiException(string message,HttpStatusCode statusCode):InvalidOperationException(message)

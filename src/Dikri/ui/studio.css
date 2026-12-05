@@ -273,7 +273,13 @@ dialog, #popup { background: #10251a; }dialog::backdrop { background: #000a; }
 .composer-controls #model, .composer-controls #mode { border-radius: 999px; padding-inline: 10px; }
 .composer-controls #model { color: var(--text); min-width: 66px; font-size: 12px; }
 #model[aria-expanded=true] { background: var(--hover); }
-#popup.model-picker { width: 274px; padding: 7px; border-radius: 20px; box-shadow: 0 10px 38px #0007; }
+#popup.model-picker { width: 304px; max-width: calc(100vw - 24px); padding: 7px; border-radius: 20px; box-shadow: 0 10px 38px #0007; }
+.model-group-label { color: var(--muted); font-size: 11px; padding: 10px 12px 4px; }
+.model-option-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.model-option-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-option-text small { font-size: 11px; color: var(--muted); }
+.model-picker-note { padding: 5px 12px; font-size: 11px; color: var(--muted); }
+.local-connection { padding-bottom: 20px; margin-bottom: 18px; border-bottom: 1px solid var(--divider); }
 .picker-heading { display: flex; align-items: center; justify-content: space-between; padding: 2px 7px 5px 12px; color: var(--muted); font-size: 11px; }
 #popup .picker-refresh { width: 28px; min-height: 28px; padding: 6px; justify-content: center; border-radius: 50%; }
 .picker-refresh svg { width: 14px; height: 14px; }

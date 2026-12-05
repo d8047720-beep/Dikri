@@ -15,3 +15,5 @@ sber-report.json
 chats/
 webview/
 preview/
+local-provider.json
+local-models.json

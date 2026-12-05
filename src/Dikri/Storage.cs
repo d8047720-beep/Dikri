@@ -50,6 +50,10 @@ public sealed class Store(string folder)
     }
     public void SavePreferences(AppPreferences value){value.Validate();Write(Path.Combine(folder,"preferences.json"),JsonSerializer.SerializeToUtf8Bytes(value));}
     internal void SaveUsage(byte[] value)=>Write(Path.Combine(folder,"usage.json"),value);
+    internal void SaveLocalFile(string name,byte[] value){
+        if(name is not ("local-provider.json" or "local-models.json"))throw new IOException("Неизвестный файл настройки.");
+        Write(Path.Combine(folder,name),value);
+    }
     public SberUsageReport? ReadSberReport()
     {
         var path=Path.Combine(folder,"sber-report.json");if(!File.Exists(path))return null;

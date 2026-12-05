@@ -167,7 +167,10 @@ function renderLocalUsage(area, value) {
     const reported = sum('reported'), requests = sum('requests');
     summary.replaceChildren(); models.replaceChildren();
     const metrics = el('div', '', 'usage-metrics');
-    for (const [label, value] of [['Обращения', count(requests)], ['Токены к оплате', reported ? count(sum('billedTokens')) : '—']]) {
+    const cloud = rows.filter(row => !row.model.startsWith('local::')), local = rows.filter(row => row.model.startsWith('local::'));
+    const metricsData = [['Обращения', count(requests)], ['Токены GigaChat', cloud.some(row => row.reported) ? count(cloud.reduce((sum, row) => sum + row.billedTokens, 0)) : '—']];
+    if (local.length) metricsData.push(['Локальные токены', count(local.reduce((sum, row) => sum + row.billedTokens, 0))]);
+    for (const [label, value] of metricsData) {
       const metric = el('div'); metric.append(el('small', label), el('strong', value)); metrics.append(metric);
     }
     summary.append(metrics);

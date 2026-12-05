@@ -10,6 +10,39 @@ Windows desktop AI agent using GigaChat, WPF and WebView2.
 - Workspace path lookup without opening file contents, and separate text search.
 - Find and launch installed Windows applications by name, abbreviation or explicit EXE path, without opening a project.
 - Provider token balances and import of Studio consumption reports.
+- Local Bionic/LM Studio chat models share the full Dikri agent tool loop.
+
+## Local models
+
+Open Settings → Connection → Models on this laptop and connect the Bionic API
+(default `http://127.0.0.1:1234`). Chat models appear in their own picker group;
+embedding models are excluded. Cloud credentials are optional for local chat.
+Only loopback endpoints are accepted. Local HTTP uses a separate client without
+Sber authorization headers, proxies or automatic redirects, and never silently
+falls back to a cloud chat model.
+
+The adapter translates Dikri's tool messages to the OpenAI-compatible
+`tools` / `tool_calls` protocol, supports streaming, cancellation, local usage
+counts and bounded history. It reuses existing file, shell, Windows application,
+preview, archive, presentation and web tools with the same permissions.
+Image generation still uses GigaChat and requires explicit cloud confirmation
+when a local model is selected. Model quality and tool selection vary by model.
+
+With automatic startup enabled, a local request can start the installed `lms`
+server in the background. Opening the picker does not start inference. Models
+load on demand; requests use a five-minute idle TTL. Enable Auto-Evict in Bionic
+to keep only one JIT-loaded model in memory. Desktop-specific tuning profiles,
+models and provider configuration are kept outside the repository.
+
+Local protocol fixtures and optional isolated live agent checks:
+
+```powershell
+dotnet run --project tests/Checks.csproj -- --local-provider
+dotnet run --project tests/Checks.csproj -- --local-provider --local-model <model-key>
+```
+
+Protocol references: [LM Studio tool use](https://lmstudio.ai/docs/developer/openai-compat/tools),
+[idle TTL and Auto-Evict](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict).
 
 ## Build
 
