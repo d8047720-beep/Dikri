@@ -59,6 +59,11 @@ static class UniversalFileChecks
             var turn=await new ProjectAgent(api,null,(_,_)=>Task.FromResult(false),(_,_)=>{},ensureWorkspace:()=>throw new Exception("Export created an unrelated workspace")).Run(new(),"Создай и прикрепи файлы independent.docx, independent.xlsx и independent.bin",model,default);
             Check(turn.Outcome=="completed"&&turn.Attachments?.Count==3&&turn.Steps?.All(step=>step.Success)==true&&noOtherProvider.Calls==0&&!turn.Answer.Contains("Invented"),model+" gets the same real exporters without using the other provider");
         }
+        var looseNames=new Queue<object>([Call("create_document",new{filename="reports/Отчёт",title="Отчёт",content="Текст документа"}),Call("create_spreadsheet",new{sheet="Расходы",rows=Rows}),new{content="Готово"}]);
+        using(var api=LocalProviderChecks.Client(store,new NoCloudTransport(),new LocalFixtureTransport(looseNames))){
+            var result=await new ProjectAgent(api,null,(_,_)=>Task.FromResult(false),(_,_)=>{}).Run(new(),"Создай и прикрепи файлы DOCX и XLSX","local::fixture-4b",default);
+            Check(result.Outcome=="completed"&&result.Attachments?.Select(file=>file.Name).SequenceEqual(new[]{"Отчёт.docx","Расходы.xlsx"})==true,"DOCX and XLSX also handle filename aliases, missing extensions and absent names");
+        }
         var saveChat=new Conversation{Turns=[new("создай файл DOCX","done",[]){Attachments=[doc]}]};
         using(var api=LocalProviderChecks.Client(store,new NoCloudTransport(),new LocalFixtureTransport(new()))){
             var readOnly=await new ProjectAgent(api,null,(_,_)=>Task.FromResult(true),(_,_)=>{},options:new("readonly")).Run(new(),"Создай файл PDF","local::fixture-4b",default);

@@ -8,7 +8,7 @@ public static class PresentationRequests
     // another JSON string (which small models frequently quote incorrectly).
     public static object LocalTool()=>new {
         name="create_presentation",
-        description="Создаёт настоящий PowerPoint PPTX и прикрепляет файл. Передай имя .pptx, заголовок и массив slides с текстами слайдов.",
+        description="Создаёт настоящий PowerPoint PPTX и прикрепляет файл. Передай заголовок и массив slides с текстами слайдов. name необязателен: Dikri подготовит имя и расширение .pptx.",
         parameters=new {
             type="object",
             properties=new {
@@ -20,7 +20,7 @@ public static class PresentationRequests
                         body=new{type="string",description="Содержательный короткий текст слайда, до 1400 символов, пункты разделены переносами строк"}
                     },required=new[]{"title","body"}
                 }}
-            },required=new[]{"name","title","slides"}
+            },required=new[]{"title","slides"}
         }
     };
 

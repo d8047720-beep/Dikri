@@ -66,7 +66,7 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
         var attachTool=Tool("attach_file","Отправляет готовый текстовый файл в чат. name — имя с расширением, content — полное содержимое.","name","content");
         var openTool=Tool("open_file","Открывает вложенный файл в отдельном окне просмотра приложения. name — точное имя вложения. Также открывает текстовый файл проекта.","name");
         var imageTool=Tool("generate_image","Генерирует настоящее растровое изображение через GigaChat и прикрепляет его к ответу. Для просьб нарисовать или сгенерировать предмет, животное, пейзаж используй этот инструмент. prompt — описание картинки.","prompt");
-        var slidesTool=LocalInferenceClient.IsLocal(model)?PresentationRequests.LocalTool():Tool("create_presentation","Создаёт настоящий редактируемый PowerPoint PPTX и прикрепляет файл. slides — JSON-строка массива объектов {title,body}, 1–24 слайда; body — короткий текст с переносами строк. name — имя .pptx. Не используй attach_file для PPTX.","name","title","slides");
+        var slidesTool=LocalInferenceClient.IsLocal(model)?PresentationRequests.LocalTool():Tool("create_presentation","Создаёт настоящий редактируемый PowerPoint PPTX и прикрепляет файл. slides — JSON-строка массива объектов {title,body}, 1–24 слайда; body — короткий текст с переносами строк. name — необязательное имя; расширение .pptx добавит Dikri. Не используй attach_file для PPTX.","name?","title","slides");
         var documentTool=Tool("create_document","Создаёт настоящий DOCX или PDF локальными средствами Dikri и прикрепляет файл. name — имя .docx или .pdf; title — заголовок; content — полный текст с абзацами. Модель и облако не переключаются.","name","title","content");
         var binaryTool=Tool("attach_binary_file","Прикрепляет готовые байты файла любого типа. name — имя с расширением; base64 — готовое содержимое в Base64 без префикса. Для DOCX/PDF/XLSX/PPTX используй специальные инструменты. Большой или сложный двоичный файл создай локальным кодом через run_command и отдай через attach_project_file; не выдумывай Base64.","name","base64");
         object tableTool=LocalInferenceClient.IsLocal(model)?new{name="create_spreadsheet",description="Создаёт настоящий Excel XLSX и прикрепляет. name — имя .xlsx; sheet — имя листа; rows — массив строк, каждая строка — массив ячеек (текст, числа, bool, null). Первая строка — заголовки. Строки с = сохраняются текстом.",parameters=new{type="object",properties=new{name=new{type="string"},sheet=new{type="string"},rows=new{type="array",items=new{type="array",items=new{type=new[]{"string","number","boolean","null"}}}}},required=new[]{"name","sheet","rows"}}}:Tool("create_spreadsheet","Создаёт настоящий Excel XLSX и прикрепляет файл. name — имя .xlsx; sheet — имя листа; rows — JSON-строка массива строк, каждая строка — массив ячеек: текст, число, bool, null. Первая строка — заголовки. Строки с = остаются текстом.","name","sheet","rows");
@@ -169,17 +169,31 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
             msgs[0]["content"]+="\nТекущая задача требует настоящий файл. Создай его инструментом: DOCX/PDF — create_document; XLSX — create_spreadsheet; текст, код, HTML, SVG — attach_file или create_file; другие форматы — локальный код через run_command и attach_project_file либо готовые байты через attach_binary_file. Текстовая ссылка не создаёт файл. Не переключай модель и не используй GigaChat вместо выбранной локальной модели.";
             if(fileTask.Question!=question)msgs.Add(new(){["role"]="user",["content"]="Прикрепи готовый файл по исходной задаче: "+fileTask.Question});
         }
-        string lastCall="";int repeated=0,consecutiveErrors=0,presentationRepairs=0;
+        string lastCall="";int repeated=0,consecutiveErrors=0,presentationRepairs=0,argumentRepairs=0;bool artifactArgumentFailure=false;
         try{
         for(int n=0;n<24;n++){
             ct.ThrowIfCancellationRequested();
             var answer=await api.Stream(msgs,tools,model,s=>{if(presentationTask==null&&fileTask==null)emit("token",s);},ct);
             string body=(string?)answer["content"]??"";var call=answer["function_call"] as JsonObject;bool fallback=false;
-            if(call==null && body.TrimStart().StartsWith('{')){
-                try{var j=JsonNode.Parse(body);if(j?["tool"]!=null && j["arguments"] is JsonObject){call=new(){["name"]=(string?)j["tool"],["arguments"]=j["arguments"]!.DeepClone()};fallback=true;}}catch(JsonException){}
+            var fallbackText=body.Trim();
+            var fenced=Regex.Match(fallbackText,@"\A```(?:json)?\s*(\{[\s\S]*\})\s*```\z",RegexOptions.IgnoreCase);
+            if(fenced.Success)fallbackText=fenced.Groups[1].Value;
+            if(call==null&&useTools&&fallbackText.StartsWith('{')){
+                try{
+                    if(JsonNode.Parse(fallbackText) is JsonObject j){
+                        var tool=j["tool"]??j["name"];
+                        if(tool is JsonValue value&&value.TryGetValue<string>(out var toolName)&&advertised.Contains(toolName)&&j["arguments"] is JsonObject args){call=new(){["name"]=toolName,["arguments"]=args.DeepClone()};fallback=true;}
+                    }
+                }catch(JsonException){}
             }
             if(call==null || !useTools){
-                if(useTools&&steps.Count>0&&!steps.Any(s=>s.Success))return End("Действие не выполнено. "+steps.Last().Detail,"failed");
+                if(useTools&&steps.Count>0&&!steps.Any(s=>s.Success)){
+                    if(artifactArgumentFailure&&argumentRepairs++==0){
+                        msgs.Add(new(){["role"]="user",["content"]="Файл ещё не создан. Исправь аргументы инструмента "+steps.Last().Tool+" и вызови его снова по исходной задаче. Ошибка: "+steps.Last().Detail+". Имена файлов Dikri подготовит автоматически; передай полное содержимое в формате схемы. Не заменяй выполнение текстом об ошибке."});
+                        continue;
+                    }
+                    return End("Действие не выполнено. "+steps.Last().Detail,"failed");
+                }
                 if(presentationTask!=null){
                     var deck=attachments.LastOrDefault(file=>file.MediaType==PresentationFile.MediaType);
                     if(deck!=null){
@@ -256,13 +270,22 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
                     Attach(new(Guid.NewGuid(),filename,content));
                     detail="Вложен "+filename;result=new {attached=true,filename};
                 }else if(name=="create_presentation"){
-                    var artifact=PresentationFile.Create(Field("name"),Field("title"),Field("slides"));
+                    var filename=ArtifactNames.Generated(ArtifactNames.Argument(a,"name","filename","file_name","fileName"),Field("title"),".pptx");
+                    var artifact=PresentationFile.Create(filename,Field("title"),Field("slides"));
                     Attach(artifact);
                     detail="Создана презентация "+artifact.Name;result=new{attached=true,filename=artifact.Name,format="pptx",slides=PresentationFile.Read(artifact.Bytes()).Length};
                 }else if(name is "create_document" or "create_spreadsheet" or "attach_binary_file"){
                     FileAttachment artifact;
-                    if(name=="create_document")artifact=Path.GetExtension(Field("name")).Equals(".pdf",StringComparison.OrdinalIgnoreCase)?await DocumentPdf.Create(Field("name"),Field("title"),Field("content"),api.ArtifactProfile,ct):ArtifactFiles.Document(Field("name"),Field("title"),Field("content"));
-                    else if(name=="create_spreadsheet")artifact=ArtifactFiles.Spreadsheet(Field("name"),Field("sheet"),Field("rows"));
+                    if(name=="create_document"){
+                        var supplied=ArtifactNames.Argument(a,"name","filename","file_name","fileName");var ext=Path.GetExtension(supplied.Trim().Trim('"','\'','`')).ToLowerInvariant();
+                        if(ext is not (".pdf" or ".docx"))ext=fileTask?.Extension==".pdf"?".pdf":".docx";
+                        var filename=ArtifactNames.Generated(supplied,Field("title"),ext);
+                        artifact=ext==".pdf"?await DocumentPdf.Create(filename,Field("title"),Field("content"),api.ArtifactProfile,ct):ArtifactFiles.Document(filename,Field("title"),Field("content"));
+                    }
+                    else if(name=="create_spreadsheet"){
+                        var filename=ArtifactNames.Generated(ArtifactNames.Argument(a,"name","filename","file_name","fileName"),Field("sheet"),".xlsx");
+                        artifact=ArtifactFiles.Spreadsheet(filename,Field("sheet"),Field("rows"));
+                    }
                     else{
                         if(Field("base64").Length>1000000)throw new IOException("Большой файл создай кодом и прикрепи из проекта.");
                         byte[] bytes;try{bytes=Convert.FromBase64String(Field("base64"));}catch(FormatException){throw new IOException("Нужны корректные байты Base64, а не текст или описание файла.");}
@@ -392,6 +415,7 @@ public sealed class ProjectAgent(GigaClient api,FileService? files,Func<Proposal
             }catch(Exception ex) when(ex is not OperationCanceledException || !ct.IsCancellationRequested){success=false;detail=ex is OperationCanceledException?"Время ожидания инструмента истекло.":ex.Message;result=new {error=detail};}
             var json=JsonSerializer.Serialize(result,new JsonSerializerOptions{Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});if(detail.Length==0)detail=json[..Math.Min(1200,json.Length)];
             var step=new AgentStep(name,path,detail){Success=success};steps.Add(step);emit("step",step);
+            artifactArgumentFailure=!success&&advertised.Contains(name)&&policy.Permits(name)&&name is "create_presentation" or "create_document" or "create_spreadsheet";
             if(!success&&name=="save_attachment")return End((attachments.Count>0?ArtifactRequests.Receipt(attachments)+" ":"")+detail,"failed");
             if(success&&name=="create_presentation"&&presentationTask!=null&&!PresentationRequests.NeedsFollowUp(presentationTask))return End(PresentationRequests.Receipt(attachments.Last(file=>file.MediaType==PresentationFile.MediaType)));
             consecutiveErrors=success?0:consecutiveErrors+1;

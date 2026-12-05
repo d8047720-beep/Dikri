@@ -41,6 +41,27 @@ static class PresentationChecks
         Check(turn.Outcome=="completed"&&turn.Steps?.Single().Success==true&&PresentationFile.Read(deck.Bytes()).Length==2,"dirty history produces a validated binary PPTX without a workspace");
         Check(transport.Requests.Count==1&&transport.Requests[0]["tools"]!.AsArray().Any(tool=>tool?["function"]?["name"]?.ToString()=="create_presentation"&&tool["function"]?["parameters"]?["properties"]?["slides"]?["type"]?.ToString()=="array"),"explicit task bypasses a wrong classifier; local slides use a typed array");
         Check(turn.Answer==PresentationRequests.Receipt(deck)&&!turn.Answer.Contains("slides")&&!turn.Answer.Contains("["),"final receipt comes from the actual artifact without a second model call");
+        Check(turn.Steps!.Single().Path=="","an attachment is not exposed as a nonexistent project-file shortcut");
+        foreach(var supplied in new[]{"БПЛА","\"БПЛА.pptx\"","reports/БПЛА",@"reports\БПЛА.ppt","",".pptx","CON",new string('я',180)}){
+            var input=new{function_call=new{name="create_presentation",arguments=new{name=supplied,title="Гражданские БПЛА",slides=Slides}}};
+            var actual=await Run(new(new([input])),new(),"сделай презентацию про бпла");
+            var file=actual.Attachments?.Single()??throw new Exception("Failed generated name: "+actual.Answer);
+            Check(actual.Outcome=="completed"&&file.Name.EndsWith(".pptx")&&file.Name.Length<=120&&Path.GetFileName(file.Name)==file.Name&&PresentationFile.Read(file.Bytes()).Length==2,"model filename mistakes are repaired before creating a real PPTX");
+        }
+        var alias=new{function_call=new{name="create_presentation",arguments=new{filename="БПЛА",title="Гражданские БПЛА",slides=Slides}}};
+        var aliased=await Run(new(new([alias])),new(),"сделай презентацию про бпла");
+        Check(aliased.Attachments?.Single().Name=="БПЛА.pptx","filename alias and omitted extension work without an extra model call");
+        var missing=new{function_call=new{name="create_presentation",arguments=new{title="Гражданские БПЛА",slides=Slides}}};
+        var unnamed=await Run(new(new([missing])),new(),"сделай презентацию про бпла");
+        Check(unnamed.Attachments?.Single().Name=="Гражданские БПЛА.pptx","missing filename falls back to the presentation title");
+        foreach(var fencedCall in new[]{false,true}){
+            var json=System.Text.Json.JsonSerializer.Serialize(new{name="create_presentation",arguments=new{title="БПЛА",slides=Slides}});
+            var fallbackContent=fencedCall?"```json\n"+json+"\n```":json;
+            var oldError=Dirty();oldError.Turns.Add(new("сделай презентацию про бпла","Действие не выполнено. Нужно имя презентации с расширением .pptx без пути.",[]){Outcome="failed",Steps=[new("create_presentation","","Нужно имя презентации с расширением .pptx без пути."){Success=false}]});
+            var modelFallback=new LocalFixtureTransport(new([new{content="ERROR create_presentation — Нужно имя презентации с расширением .pptx без пути."},new{content=fallbackContent}]));
+            var actual=await Run(modelFallback,oldError,"сделай презентацию про бпла");
+            Check(actual.Outcome=="completed"&&actual.Attachments?.Single().Name=="БПЛА.pptx"&&modelFallback.Requests.Count==2,"old error followed by a standard name/arguments JSON call produces a real PPTX");
+        }
         var withDeck=new Conversation{Turns=[turn]};var noRequests=new LocalFixtureTransport(new());
         var resent=await Run(noRequests,withDeck,"пришли файлом");
         Check(noRequests.Requests.Count==0&&resent.Attachments?.Single().Id==deck.Id&&resent.Outcome=="completed","delivery reattaches an existing valid deck without regenerating");
@@ -53,6 +74,13 @@ static class PresentationChecks
         var repair=new LocalFixtureTransport(new([new{content="Вот ссылка на презентацию"},Call(Slides)]));
         var recovered=await Run(repair,new(),"Создай презентацию PPTX");
         Check(recovered.Outcome=="completed"&&recovered.Attachments?.Count==1,"one repair recovers a text-only answer into a real tool call");
+        var badCall=new{function_call=new{name="create_presentation",arguments=new{name="БПЛА",title="БПЛА",slides="not json"}}};
+        var recoverArguments=new LocalFixtureTransport(new([badCall,new{content="Не удалось создать файл."},Call(Slides)]));
+        var afterError=await Run(recoverArguments,new(),"Создай презентацию PPTX");
+        Check(afterError.Outcome=="completed"&&afterError.Steps?.Select(step=>step.Success).SequenceEqual(new[]{false,true})==true&&afterError.Attachments?.Count==1,"a failed artifact call followed by model surrender receives one bounded argument repair");
+        var cannotRepair=new LocalFixtureTransport(new([badCall,new{content="Ошибка"},new{content="Ошибка"}]));
+        var exhausted=await Run(cannotRepair,new(),"Создай презентацию PPTX");
+        Check(exhausted.Outcome=="failed"&&exhausted.Attachments?.Count==0&&cannotRepair.Requests.Count==3,"argument repair stops after one retry and cannot report a nonexistent file");
         var readonlyTransport=new LocalFixtureTransport(new());
         var readOnly=await Run(readonlyTransport,new(),"Создай презентацию",new("readonly"));
         Check(readOnly.Outcome=="failed"&&readOnly.Attachments?.Count==0&&readonlyTransport.Requests.Count==0,"read-only mode blocks creation before inference");
