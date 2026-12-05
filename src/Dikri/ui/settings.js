@@ -134,7 +134,7 @@ function extensionControls() {
   for (const [key, title, description] of [
     ['web', 'Веб-страницы', 'Чтение страниц по ссылке. Каждый адрес требует подтверждения.'],
     ['images', 'Изображения', 'Создание картинок и выдача результата файлом.'],
-    ['commands', 'Команды проекта', 'Запуск PowerShell по подтверждению, с правами твоей учётной записи Windows.']
+    ['commands', 'Команды и приложения', 'Запуск команд и установленных программ по подтверждению, с правами твоей учётной записи Windows.']
   ]) {
     const card = el('label', '', 'plugin-option'), check = el('input');
     check.type = 'checkbox'; check.checked = S.options?.[key] ?? key !== 'web'; check.disabled = busy;

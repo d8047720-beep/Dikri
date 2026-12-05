@@ -4,7 +4,7 @@ public enum RequestIntent { Conversation, Action, Clarification }
 
 public static class AgentInstructions
 {
-    public static string Build(bool fileTools,IEnumerable<string> attachments,bool action=true)
+    public static string Build(bool fileTools,IEnumerable<string> attachments,bool action=true,bool applicationTools=false)
     {
         const string conversation = """
             Ты Dikri — универсальный ИИ-помощник в приложении для Windows.
@@ -80,7 +80,17 @@ public static class AgentInstructions
             {"tool":"имя_инструмента","arguments":{}}.
             """;
         var names=string.Join(", ",attachments.Distinct());
-        return conversation+(action?"\n"+artifacts+(fileTools?"\n"+workspace:""):"")+
+        const string applications="""
+            Доступен общий поиск и запуск установленных программ Windows: find_applications и open_application.
+            Это работает без проекта. Для просьбы открыть программу сначала найди её по названию или сокращению,
+            затем передай её точный id в open_application. Если вариантов несколько, уточни выбор пользователя.
+            Каталог включает меню «Пуск», приложения Windows и реестр. Для переносимой программы можно искать по полному пути к EXE.
+            Не утверждай, что программа не установлена, до поиска. Отсутствие результата означает лишь, что она не найдена в каталоге.
+            Не запускай приложения через run_command. Не выдумывай отсутствие доступа к компьютеру.
+            Отчёт запуска описывает фактический результат: Requested означает запрос Windows, WindowVerified — проверенное окно.
+            Не называй окно открытым, если подтверждён только запрос запуска. Не запускай программы без конкретной просьбы.
+            """;
+        return conversation+(applicationTools?"\n"+applications:"")+(action?"\n"+artifacts+(fileTools?"\n"+workspace:""):"")+
             (action&&names.Length>0?"\nСохранённые вложения этого чата: "+names+".":"");
     }
     public const string Routing = """
@@ -95,7 +105,8 @@ public static class AgentInstructions
         CLARIFY: случайные буквы или непонятное сообщение, из которого невозможно определить просьбу.
         Не придумывай смысл неизвестного сокращения: «тт», «льь», «ролдж» без объясняющего контекста — CLARIFY.
         ACTION: конкретная просьба совершить действие с компьютером, прочитать или изменить файлы, открыть папку,
-        выполнить команду, прикрепить готовый файл или сгенерировать изображение.
+        выполнить команду, найти или запустить установленную программу, прикрепить готовый файл или сгенерировать изображение.
+        «открой тг», «запусти обс», «найди установленную программу» — ACTION; наличие проекта не требуется.
         Просьба прочитать, проверить или пересказать веб-страницу по ссылке относится к ACTION.
         Короткое уточнение конкретного действия, например «она на рабочем столе», относится к ACTION.
         Упоминание папки в истории само по себе не является текущим поручением.

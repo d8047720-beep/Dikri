@@ -202,7 +202,7 @@ function buttonLabel(node, text) {
   node.replaceChildren(el('span', text));
 }
 const names = {
-  open_terminal: 'Показ терминала', create_presentation: 'Создание презентации PPTX',
+  open_terminal: 'Показ терминала', find_applications: 'Поиск программ', open_application: 'Запуск программы', create_presentation: 'Создание презентации PPTX',
   git_status: 'Состояние Git', git_diff: 'Изменения файла', attach_project_file: 'Файл проекта', attach_archive: 'Сборка ZIP',
   read_url: 'Чтение веб-страницы',
   get_system_folders: 'Папки Windows', find_folder: 'Поиск папки', read_directory: 'Просмотр папки',
@@ -549,7 +549,7 @@ async function send(queued = null) {
 }
 function approval(value) {
   const proposal = value.proposal, box = $('#approval');
-  const dirty = hasDirty(proposal.path) || proposal.tool === 'rename_file' && hasDirty(proposal.command);
+  const dirty = proposal.tool !== 'open_application' && (hasDirty(proposal.path) || proposal.tool === 'rename_file' && hasDirty(proposal.command));
   const respond = decision => rpc('approval', { id: value.id, decision, scope: value.scope });
   if (!dirty && value.repeatable && value.granted) { run(() => respond('yes')); return; }
   showAnimated(box, true, { y: 6 });
@@ -557,6 +557,8 @@ function approval(value) {
   if (dirty) box.append(el('p', 'В редакторе есть несохранённые изменения. Сохрани файл и повтори действие.'));
   if (proposal.tool === 'run_command') {
     box.append(el('p', 'Команда запустится в рабочей папке с правами твоей учётной записи.'), el('pre', proposal.command));
+  } else if (proposal.tool === 'open_application') {
+    box.append(el('p', 'Программа запустится с правами твоей учётной записи Windows.'), el('pre', proposal.after));
   } else if(['open_directory','read_directory','delete_directory','read_url'].includes(proposal.tool)) {
     box.append(el('p',proposal.path),el('p',proposal.after));
   } else {
@@ -568,7 +570,7 @@ function approval(value) {
   }
   const controls = el('div', '', 'row');
   if (!dirty) {
-    controls.append(btn(proposal.tool === 'run_command' ? 'Запустить' : 'Принять', () => respond('yes'), 'primary'));
+    controls.append(btn(['run_command', 'open_application'].includes(proposal.tool) ? 'Запустить' : 'Принять', () => respond('yes'), 'primary'));
     if (value.repeatable) controls.append(btn('Разрешать для файла', () => respond('always'), 'secondary'));
   }
   controls.append(btn('Отклонить', () => respond('no'), 'secondary'));

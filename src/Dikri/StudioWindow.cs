@@ -24,6 +24,7 @@ public sealed class StudioWindow : Window
     CancellationTokenSource? active;
     readonly CancellationTokenSource lifetime=new();
     readonly Dictionary<string,LocalTerminal> terminals=[];
+    readonly WindowsApplications applications=new();
     TaskCompletionSource<bool>? pending;
     string approvalId="";
     readonly Dictionary<string,TaskCompletionSource<string>> terminalRequests=[];
@@ -242,7 +243,7 @@ public sealed class StudioWindow : Window
             if(!store.HasKey)throw new IOException("Добавь ключ в настройках подключения.");
             string q=S("text").Trim();if(q.Length is 0 or > 36000)throw new IOException("Сообщение должно содержать до 36000 символов.");
             using var run=CancellationTokenSource.CreateLinkedTokenSource(ct);active=run;
-            try{var agent=new ProjectAgent(client,project,Approve,Emit,OpenFile,OpenDirectory,null,EnsureWorkspace,options,preferences,ShowTerminal);
+            try{var agent=new ProjectAgent(client,project,Approve,Emit,OpenFile,OpenDirectory,null,EnsureWorkspace,options,preferences,ShowTerminal,applications);
                 var turn=await agent.Run(chat,q,model,run.Token);chat.Turns.Add(turn);chats.Remove(chat);chats.Insert(0,chat);store.Save(chat);return State();}
             finally{active=null;}}
         case "list":return F().List(S("path"));
