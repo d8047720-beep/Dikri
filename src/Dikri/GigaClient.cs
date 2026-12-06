@@ -251,16 +251,16 @@ public sealed class GigaClient : IDisposable
         return reply["choices"]?[0]?["message"]?.AsObject() ?? throw new InvalidDataException("В ответе GigaChat нет сообщения.");
     }
 
-    public async Task<JsonObject> Stream(List<JsonObject> messages, object[] tools, string model, Action<string> onText, CancellationToken ct)
+    public async Task<JsonObject> Stream(List<JsonObject> messages, object[] tools, string model, Action<string> onText, CancellationToken ct,int? maxTokens=null)
     {
-        if(LocalInferenceClient.IsLocal(model))return await Local.Stream(messages,tools,model,onText,ct);
+        if(LocalInferenceClient.IsLocal(model))return await Local.Stream(messages,tools,model,onText,ct,maxTokens??2048);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromMinutes(3));
         for(int attempt=0;;attempt++)
         {
             using var request=new HttpRequestMessage(HttpMethod.Post,Api+"chat/completions");
             request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",await Token(limit.Token));
-            request.Content=JsonContent.Create(new {model,messages,functions=tools,function_call=tools.Length==0?"none":"auto",max_tokens=4096,stream=true});
+            request.Content=JsonContent.Create(new {model,messages,functions=tools,function_call=tools.Length==0?"none":"auto",max_tokens=maxTokens??4096,stream=true});
             using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,limit.Token);
             if(attempt==0 && response.StatusCode==HttpStatusCode.Unauthorized){ResetToken();continue;}
             if(await PauseForRateLimit(response,attempt,limit.Token))continue;

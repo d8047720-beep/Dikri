@@ -2,6 +2,7 @@ using ListAgent;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+if(args.Contains("--modes")){await SessionModeChecks.Run();return;}
 if(args.Contains("--commands")){await CommandChecks.Run();return;}
 if(args.Contains("--chats")){ChatChecks.Run();return;}
 if(args.Contains("--presentations")){await PresentationChecks.Run();return;}

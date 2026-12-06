@@ -171,11 +171,11 @@ public sealed class LocalInferenceClient : IDisposable
         }
         return result;
     }
-    public async Task<JsonObject> Stream(List<JsonObject> messages,object[] tools,string model,Action<string> onText,CancellationToken ct)
+    public async Task<JsonObject> Stream(List<JsonObject> messages,object[] tools,string model,Action<string> onText,CancellationToken ct,int maxTokens=2048)
     {
         await EnsureReady(ct);
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromMinutes(10));
-        var body=new{model=Key(model),messages=Messages(messages,model),tools=ConvertTools(tools),tool_choice=tools.Length==0?"none":"auto",parallel_tool_calls=false,max_tokens=2048,temperature=0.2,stream=true,stream_options=new{include_usage=true},chat_template_kwargs=new{enable_thinking=false},reasoning_effort="none",ttl=300};
+        var body=new{model=Key(model),messages=Messages(messages,model),tools=ConvertTools(tools),tool_choice=tools.Length==0?"none":"auto",parallel_tool_calls=false,max_tokens=maxTokens,temperature=0.2,stream=true,stream_options=new{include_usage=true},chat_template_kwargs=new{enable_thinking=false},reasoning_effort="none",ttl=300};
         using var request=Request("v1/chat/completions",body);
         Status?.Invoke("Локальная модель обрабатывает запрос…");
         using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);Check(response);

@@ -2,6 +2,25 @@
 
 Windows desktop AI agent using GigaChat, WPF and WebView2.
 
+## Dikri and Dikri Code
+
+Use the switch at the top of the sidebar. Dikri is ordinary conversation with a
+single streaming request, a compact context and no agent tools. Dikri Code keeps
+the project, editor, terminal, generated files and existing approval controls.
+Each mode remembers its own conversations, drafts and chosen model. Legacy chats
+remain in Code. Switching to chat keeps the Code editor available for the return.
+
+The initial recommendations favor Lightning/smaller local models for chat and
+Ultra/Pro/larger local models for Code, using only the actual provider catalog.
+These are tier/size heuristics, not speed benchmarks; any available model can be
+chosen manually in either mode. This update adds no paid subscription or weights.
+Both modes retain the dark, light and green themes and the bundled Medeo font.
+
+Offline behavior checks: `dotnet run --project tests/Checks.csproj -- --modes`.
+Native UI checks: `dotnet run --project tools/InterfaceChecks/InterfaceChecks.csproj`.
+The design craft pass uses [unslop by Damir Sokolovsky](https://github.com/heydamir/unslop),
+CC BY 4.0; details are in `design/unslop-modes-2026-12-06.md`.
+
 ## Features
 
 - Streaming chat, model selection, local profile and usage counters.

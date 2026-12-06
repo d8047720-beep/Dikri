@@ -12,7 +12,7 @@ static class Program
     [STAThread] static int Main()
     {
         var root=Path.GetFullPath("work/interface-check-"+Guid.NewGuid().ToString("N"));
-        var store=new Store(root);store.SavePreferences(new AppPreferences(DisplayName:"Дима"));
+        var store=new Store(root);store.SavePreferences(new AppPreferences(DisplayName:"Дима"));store.SaveModes(new SessionModes(Active:"code"));
         var first=new Conversation{Name="План на неделю",Turns=[new("Составь план","План готов.",[])]};
         var pptx=PresentationFile.Create("Гражданские БПЛА.pptx","Гражданские БПЛА","[{\"title\":\"Гражданские БПЛА\",\"body\":\"Применение в сельском хозяйстве, строительстве и доставке.\"}]");
         var html=new FileAttachment(Guid.NewGuid(),"Обзор.html","<!doctype html><meta charset=utf-8><h1>Гражданские технологии</h1>");
@@ -71,6 +71,36 @@ static class Program
                 core.NavigationCompleted+=(_,e)=>{if(e.IsSuccess)loaded.TrySetResult();};core.Reload();
                 await loaded.Task.WaitAsync(TimeSpan.FromSeconds(15));
                 await Check("typeof S!=='undefined'&&S.preferences?.theme==='green'&&document.documentElement.dataset.theme==='green'&&document.querySelectorAll('.result-tile').length===3","saved theme and durable files survive a full UI reload");
+                await core.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",JsonSerializer.Serialize(new{width=1360,height=860,deviceScaleFactor=1,mobile=false}));
+                typeof(StudioWindow).GetField("models",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.SetValue(window,new[]{"GigaChat-3-Lightning","GigaChat-3-Ultra","local::qwen3-1.7b","local::qwen3-14b"});
+                var fixtureProject=Path.GetFullPath("work/code-project-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(fixtureProject);File.WriteAllText(Path.Combine(fixtureProject,"main.js"),"console.log('kept');");
+                var nativeChat=(Conversation)typeof(StudioWindow).GetField("chat",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(window)!;nativeChat.Project=fixtureProject;store.Save(nativeChat);
+                typeof(StudioWindow).GetMethod("Attach",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(window,[fixtureProject]);
+                var keptProject=typeof(StudioWindow).GetField("project",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(window);
+                await JS("window.codeReady=false;rpc('state').then(async value=>{await state(value);await openFile('main.js');codeReady=true})");await Check("codeReady&&docs.has('main.js')","Code fixture opens a real project file");
+                await JS("catalog=['GigaChat-3-Lightning','GigaChat-3-Ultra','local::qwen3-1.7b','local::qwen3-14b'];fill('CODE_DRAFT');window.modeReady=false;setExperience('chat').then(()=>modeReady=true)");
+                await Check("modeReady&&S.experience==='chat'&&document.querySelector('#mode').hidden&&document.querySelector('#results').hidden&&document.querySelectorAll('#history .history-row').length===0","chat mode has its own history and simple controls");
+                if(!ReferenceEquals(keptProject,typeof(StudioWindow).GetField("project",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(window)))throw new Exception("Code workspace was discarded");
+                await Check("docs.has('main.js')&&S.project===null","ordinary chat preserves the Code editor without exposing its project context");
+                await Check("S.model==='GigaChat-3-Lightning'","chat defaults to the fast model in the actual catalog");
+                await JS("window.nativeGuard='';rpc('list',{path:''}).then(()=>nativeGuard='allowed',error=>nativeGuard=error.message)");
+                await Check("nativeGuard.includes('Dikri Code')","native endpoint blocks project tools in ordinary chat");
+                await JS("window.modelSaved=false;rpc('model',{model:'local::qwen3-1.7b'}).then(model=>{S.model=model;modelSaved=true});fill('CHAT_DRAFT')");await Check("modelSaved","chat model selected independently");
+                await JS("window.modeReady=false;setExperience('code').then(()=>modeReady=true)");
+                await Check("modeReady&&S.experience==='code'&&document.querySelector('#prompt').value==='CODE_DRAFT'&&document.querySelectorAll('.result-tile').length===3&&S.model==='GigaChat-3-Ultra'","Code restores its task, draft, real files and quality model");
+                await Check("docs.has('main.js')&&S.project!==null&&editor.getValue().includes('kept')","returning to Code preserves the open editor buffer");
+                await JS("window.modelSaved=false;rpc('model',{model:'local::qwen3-14b'}).then(model=>{S.model=model;modelSaved=true})");await Check("modelSaved","Code model selected independently");
+                await JS("window.modeReady=false;setExperience('chat').then(()=>modeReady=true)");
+                await Check("modeReady&&document.querySelector('#prompt').value==='CHAT_DRAFT'&&S.model==='local::qwen3-1.7b'","switching preserves the ordinary chat draft and model");
+                await JS("fill('');document.querySelector('#toast').hidden=true");await Task.Delay(250);
+                var chatShot=await core.CallDevToolsProtocolMethodAsync("Page.captureScreenshot","{\"format\":\"png\"}");File.WriteAllBytes("outputs/design-15/dikri-chat.png",Convert.FromBase64String(JsonNode.Parse(chatShot)!["data"]!.GetValue<string>()));
+                await JS("busy=true;updateControls()");await Check("[...document.querySelectorAll('[data-experience]')].every(button=>button.disabled)","switch is disabled while a response is active");await JS("busy=false;updateControls()");
+                using(var locked=File.Open(Path.Combine(root,"modes.json"),FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                    await JS("window.failedSwitch=false;rpc('experience',{experience:'code'}).then(()=>failedSwitch='changed',()=>failedSwitch=true)");
+                    await Check("failedSwitch===true","a locked mode file reports the save failure");
+                    if(((Conversation)typeof(StudioWindow).GetField("chat",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(window)!).Experience!="chat")throw new Exception("Failed persistence changed the native conversation");
+                }
+                var choices=new Store(root).ReadModes();if(choices.ChatModel!="local::qwen3-1.7b"||choices.CodeModel!="local::qwen3-14b")throw new Exception("Model choices were mixed");
                 result=0;
             }catch(Exception ex){Console.Error.WriteLine(ex);}
             finally{window.Close();app.Shutdown(result);}

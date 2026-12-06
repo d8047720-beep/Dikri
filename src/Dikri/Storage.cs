@@ -24,6 +24,8 @@ public sealed record FileAttachment(Guid Id,string Name,string Content,string? M
 public sealed record Note(string Title, string Body, DateTime Created);
 public sealed class Conversation
 {
+    // Legacy conversations belong to the existing agent workspace.
+    public string Experience { get; set; } = "code";
     public Guid Id { get; set; } = Guid.NewGuid();
     public string? Project { get; set; }
     public string? Name { get; set; }
@@ -36,6 +38,18 @@ public sealed class Conversation
 public sealed class Store(string folder)
 {
     public List<string> Warnings { get; } = [];
+    public bool CanRememberModes { get; private set; } = true;
+    public SessionModes ReadModes() {
+        CanRememberModes=true;
+        var path=Path.Combine(folder,"modes.json");if(!File.Exists(path))return new();
+        try {
+            if(new FileInfo(path).Length>8000)throw new IOException();
+            var value=JsonSerializer.Deserialize<SessionModes>(File.ReadAllBytes(path))??throw new JsonException();value.Validate();return value;
+        }catch(Exception ex) when(ex is IOException or JsonException or UnauthorizedAccessException) {
+            CanRememberModes=false;Warnings.Add("Настройки режимов не прочитаны. Исходный файл сохранён.");return new();
+        }
+    }
+    public void SaveModes(SessionModes value){value.Validate();Write(Path.Combine(folder,"modes.json"),JsonSerializer.SerializeToUtf8Bytes(value));}
     public AppPreferences ReadPreferences()
     {
         var path=Path.Combine(folder,"preferences.json");
@@ -137,7 +151,7 @@ public sealed class Store(string folder)
             try{
                 if(new FileInfo(path).Length>64*1024*1024)throw new IOException("Файл истории слишком большой.");
                 var chat=JsonSerializer.Deserialize<Conversation>(File.ReadAllBytes(path))??throw new JsonException();
-                if(chat.Turns==null||chat.Turns.Any(t=>t==null||t.Question==null||t.Answer==null
+                if(!SessionModes.IsValid(chat.Experience)||chat.Turns==null||chat.Turns.Any(t=>t==null||t.Question==null||t.Answer==null
                     ||t.Attachments?.Any(f=>f==null||f.Name==null||f.Content==null)==true
                     ||t.Steps?.Any(s=>s==null||s.Tool==null||s.Path==null||s.Detail==null)==true))throw new JsonException();
                 if(chat.Turns.Count>0||chat.Project!=null||chat.Name!=null||chat.Pinned)result.Add(chat);

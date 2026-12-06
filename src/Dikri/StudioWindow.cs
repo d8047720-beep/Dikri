@@ -35,6 +35,8 @@ public sealed class StudioWindow : Window
     bool editorDirty;
     AgentOptions options;
     AppPreferences preferences;
+    SessionModes modes;
+    readonly Dictionary<string,Conversation> modeChats=[];
     SberUsageReport? sberReport;
     ReportSheet[] reportDraft=[];
     string reportDraftId="",reportFileName="";
@@ -51,7 +53,9 @@ public sealed class StudioWindow : Window
         SourceInitialized+=(_,_)=>{var dark=1;DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle,20,ref dark,sizeof(int));frame=new WindowFrame(this);};
         Closed+=(_,_)=>frame?.Dispose();
         StateChanged+=(_,_)=>Emit("windowState",WindowInfo());
-        Content=web;client=new(store);model=store.ReadModel();chats=store.LoadChats();options=store.ReadOptions();preferences=store.ReadPreferences();chat=chats.FirstOrDefault(c=>!c.Archived)??new();
+        Content=web;client=new(store);model=store.ReadModel();chats=store.LoadChats();options=store.ReadOptions();preferences=store.ReadPreferences();modes=store.ReadModes();chat=RestoreModeChat(modes.Active);modeChats[chat.Experience]=chat;RefreshModel();
+        modes=modes.WithChat(chat.Experience,chat.Id);
+        if(store.CanRememberModes)try{store.SaveModes(modes);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){store.Warnings.Add("Не удалось сохранить режим и идентификатор черновика.");}
         client.Local.Status=label=>Emit("localStatus",label);
         Attach(chat.Project);
         sberReport=store.ReadSberReport();
@@ -93,9 +97,26 @@ public sealed class StudioWindow : Window
         void Changed(object? _,FileSystemEventArgs e){try{var p=captured.Relative(e.FullPath);captured.Resolve(p);if(!p.Contains(".list-"))Emit("watch",p);}catch(IOException){}}
         watcher.Changed+=Changed;watcher.Created+=Changed;watcher.Deleted+=Changed;watcher.Renamed+=Changed;watcher.EnableRaisingEvents=true;
     }
+    Conversation RestoreModeChat(string experience) {
+        if(modeChats.TryGetValue(experience,out var cached)&&!cached.Archived)return cached;
+        if(modes.IdFor(experience) is Guid id) {
+            var saved=chats.FirstOrDefault(c=>c.Id==id);
+            if(saved==null)return new(){Id=id,Experience=experience};
+            if(!saved.Archived&&saved.Experience==experience)return saved;
+        }
+        return chats.FirstOrDefault(c=>!c.Archived&&c.Experience==experience)??new(){Experience=experience};
+    }
+    void RefreshModel()=>model=modes.ModelFor(chat.Experience) is {Length:>0} saved?saved:SessionModes.Recommend(models,chat.Experience,store.ReadModel());
+    void Activate(Conversation next,bool durable=true) {
+        var choices=(modes with{Active=next.Experience}).WithChat(next.Experience,next.Id);
+        if(durable)store.SaveModes(choices);
+        else try{store.SaveModes(choices);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){store.Warnings.Add("Удаление выполнено, но не удалось запомнить активный режим.");}
+        chat=next;modeChats[chat.Experience]=chat;modes=choices;
+        RefreshModel();if(chat.Experience=="code")Attach(chat.Project);
+    }
     object WindowInfo()=>new {maximized=WindowState==WindowState.Maximized};
-    object State()=>new {id=chat.Id,title=chat.Title,project=project?.Root,turns=chat.Turns,models,model,key=store.HasKey,options,preferences,localProvider=client.Local.Settings,localModels=client.Local.Models,warnings=store.Warnings,window=WindowInfo(),
-        chats=chats.Select(c=>new {id=c.Id,title=c.Title,project=c.Project,pinned=c.Pinned,archived=c.Archived}),ide=project!=null && File.Exists(project.StatePath)?JsonNode.Parse(File.ReadAllText(project.StatePath)):null};
+    object State()=>new {experience=chat.Experience,id=chat.Id,title=chat.Title,project=chat.Experience=="code"?project?.Root:null,turns=chat.Turns,models,model,key=store.HasKey,options,preferences,localProvider=client.Local.Settings,localModels=client.Local.Models,warnings=store.Warnings,window=WindowInfo(),
+        chats=chats.Select(c=>new {id=c.Id,experience=c.Experience,title=c.Title,project=c.Project,pinned=c.Pinned,archived=c.Archived}),ide=chat.Experience=="code" && project!=null && File.Exists(project.StatePath)?JsonNode.Parse(File.ReadAllText(project.StatePath)):null};
     void Send(object message){if(!closing)web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message,Json));}
     void Emit(string name,object value){if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(()=>Emit(name,value));return;}Send(new {evt=name,value});}
     async void Message(object? sender,CoreWebView2WebMessageReceivedEventArgs e){
@@ -150,9 +171,11 @@ public sealed class StudioWindow : Window
         string S(string k)=>a[k]?.ToString()??"";
         int I(string k,int d=0)=>int.TryParse(S(k),out var n)?n:d;
         var ct=lifetime.Token;
-        if(active!=null && method is "openProject" or "newChat" or "detachProject" or "selectChat" or "deleteChat" or "model" or "key" or "send" or "undo" or "options" or "preferences" or "localSettings" or "localConnect")
+        if(active!=null && method is "experience" or "openProject" or "newChat" or "detachProject" or "selectChat" or "deleteChat" or "model" or "key" or "send" or "undo" or "options" or "preferences" or "localSettings" or "localConnect")
             throw new IOException("Сначала останови текущую задачу.");
         FileService F()=>project??throw new IOException("Открой папку проекта.");
+        if(chat.Experience=="chat" && method is "openProject" or "detachProject" or "list" or "openDirectory" or "read" or "search" or "save" or "mkdir" or "rename" or "delete" or "stat" or "reveal" or "undo" or "changes" or "termOpen" or "termInput" or "termSize" or "git")
+            throw new IOException("Работа с проектом и компьютером доступна в Dikri Code.");
         switch(method){
         case "terminalVisible":{
             if(terminalRequests.TryGetValue(S("ticket"),out var ready)) {
@@ -162,6 +185,13 @@ public sealed class StudioWindow : Window
             return true;
         }
         case "state":return State();
+        case "experience":{
+            var experience=S("experience");if(!SessionModes.IsValid(experience))throw new IOException("Неизвестный режим.");
+            if(editorDirty)throw new IOException("Сначала сохрани изменения в редакторе.");
+            if(chat.Experience==experience)return State();modeChats[chat.Experience]=chat;
+            Activate(RestoreModeChat(experience));
+            return State();
+        }
         case "preferences":{
             var next=a.Deserialize<AppPreferences>(Json)??throw new IOException("Не удалось прочитать настройки.");
             next=next with {DisplayName=next.DisplayName?.Trim()!,About=next.About?.Trim()!};
@@ -187,15 +217,15 @@ public sealed class StudioWindow : Window
             next.Validate();store.SaveOptions(next);options=next;allowed.Clear();return options;
         }
         case "editorDirty":editorDirty=a["dirty"]?.GetValue<bool>()??false;return true;
-        case "models": models=await client.GetChatModels(ct);return models;
-        case "modelCatalog":models=await client.GetChatModels(ct);return new{models,localModels=client.Local.Models,notice=client.ModelNotice};
+        case "models": models=await client.GetChatModels(ct);RefreshModel();return models;
+        case "modelCatalog":models=await client.GetChatModels(ct);RefreshModel();return new{models,model,localModels=client.Local.Models,notice=client.ModelNotice};
         case "localSettings":{
             var next=new LocalProviderSettings(a["enabled"]?.GetValue<bool>()??false,S("endpoint"),a["autoStart"]?.GetValue<bool>()??true);
             client.Local.Configure(next);models=[];return next;
         }
         case "localConnect":return await client.Local.Discover(ct,true);
         case "checkConnection":await client.CheckConnection(ct);return true;
-        case "model":if(models.Length>0&&!models.Contains(S("model")))throw new IOException("Модель недоступна.");store.SaveModel(S("model"));model=S("model");return model;
+        case "model":if(models.Length>0&&!models.Contains(S("model")))throw new IOException("Модель недоступна.");var choices=modes.WithModel(chat.Experience,S("model"));store.SaveModes(choices);modes=choices;model=S("model");return model;
         case "key":store.SetKey(S("key"));client.ResetToken();models=[];return true;
         case "importContext":{
             var dialog=new OpenFileDialog{Title="Прикрепить текстовый файл",Multiselect=true,
@@ -219,11 +249,11 @@ public sealed class StudioWindow : Window
         case "openProject":{
             var dlg=new OpenFolderDialog{Title="Открыть папку проекта"};if(dlg.ShowDialog(this)!=true)return null;
             var target=new FileService(dlg.FolderName,store.Folder);
-            chat=chats.FirstOrDefault(c=>string.Equals(c.Project,target.Root,StringComparison.OrdinalIgnoreCase))??new(){Project=target.Root};
-            Attach(chat.Project);if(!chats.Contains(chat))chats.Insert(0,chat);store.Save(chat);return State();}
-        case "newChat":chat=new();Attach(null);return State();
+            chat=chats.FirstOrDefault(c=>c.Experience=="code"&&string.Equals(c.Project,target.Root,StringComparison.OrdinalIgnoreCase))??new(){Project=target.Root};
+            Activate(chat);if(!chats.Contains(chat))chats.Insert(0,chat);store.Save(chat);return State();}
+        case "newChat":Activate(new(){Experience=chat.Experience});return State();
         case "detachProject":chat.Project=null;Attach(null);store.Save(chat);return State();
-        case "selectChat":chat=chats.First(c=>c.Id.ToString()==S("id"));Attach(chat.Project);return State();
+        case "selectChat":Activate(chats.FirstOrDefault(c=>c.Id.ToString()==S("id"))??modeChats.Values.FirstOrDefault(c=>c.Id.ToString()==S("id"))??throw new IOException("Чат не найден."));return State();
         case "deleteChat":{
             if(!Guid.TryParse(S("id"),out var id))throw new IOException("Некорректный идентификатор чата.");
             var target=chats.FirstOrDefault(c=>c.Id==id)??throw new IOException("Чат не найден.");
@@ -231,7 +261,9 @@ public sealed class StudioWindow : Window
             if(current&&editorDirty)throw new IOException("Сначала сохрани изменения в редакторе.");
             store.DeleteChat(id);
             chats.RemoveAll(c=>c.Id==id);
-            if(current){chat=chats.FirstOrDefault(c=>!c.Archived)??new();Attach(chat.Project);}
+            foreach(var key in modeChats.Where(p=>p.Value.Id==id).Select(p=>p.Key).ToArray())modeChats.Remove(key);
+            if(modes.IdFor(target.Experience)==id){modes=modes.WithChat(target.Experience,null);if(!current)try{store.SaveModes(modes);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){store.Warnings.Add("Чат удалён; настройки режима не сохранены.");}}
+            if(current)Activate(chats.FirstOrDefault(c=>!c.Archived&&c.Experience==chat.Experience)??new(){Experience=chat.Experience},false);
             return State();
         }
         case "chatMeta":{
@@ -248,12 +280,12 @@ public sealed class StudioWindow : Window
         }
         case "forkChat":{
             var source=chats.FirstOrDefault(c=>c.Id.ToString()==S("id"))??chat;
-            var fork=new Conversation {Project=source.Project,Name=source.Title+" · копия",Turns=source.Turns.Select(t=>t with {Checkpoint=null}).ToList()};
+            var fork=new Conversation {Experience=source.Experience,Project=source.Project,Name=source.Title+" · копия",Turns=source.Turns.Select(t=>t with {Checkpoint=null}).ToList()};
             chats.Insert(0,fork);store.Save(fork);return fork.Id;
         }
         case "historySearch":{
             var query=S("query").Trim();if(query.Length<2)return Array.Empty<object>();
-            return chats.Select(c=>new {chat=c,hit=c.Turns.FirstOrDefault(t=>(t.Question+"\n"+t.Answer).Contains(query,StringComparison.OrdinalIgnoreCase))})
+            return chats.Where(c=>c.Experience==chat.Experience).Select(c=>new {chat=c,hit=c.Turns.FirstOrDefault(t=>(t.Question+"\n"+t.Answer).Contains(query,StringComparison.OrdinalIgnoreCase))})
                 .Where(x=>x.hit!=null||x.chat.Title.Contains(query,StringComparison.OrdinalIgnoreCase)).Take(60)
                 .Select(x=>new{id=x.chat.Id,title=x.chat.Title,archived=x.chat.Archived,snippet=x.hit==null?"":SearchSnippet(x.hit.Question+" "+x.hit.Answer,query)}).ToArray();
         }
@@ -264,7 +296,7 @@ public sealed class StudioWindow : Window
             string q=S("text").Trim();if(q.Length is 0 or > 36000)throw new IOException("Сообщение должно содержать до 36000 символов.");
             using var run=CancellationTokenSource.CreateLinkedTokenSource(ct);active=run;
             try{var agent=new ProjectAgent(client,project,Approve,Emit,OpenFile,OpenDirectory,null,EnsureWorkspace,options,preferences,ShowTerminal,applications);
-                var turn=await agent.Run(chat,q,model,run.Token);chat.Turns.Add(turn);chats.Remove(chat);chats.Insert(0,chat);store.Save(chat);return State();}
+                var turn=chat.Experience=="chat"?await new ChatSession(client,preferences,Emit).Run(chat,q,model,run.Token):await agent.Run(chat,q,model,run.Token);chat.Turns.Add(turn);chats.Remove(chat);chats.Insert(0,chat);store.Save(chat);return State();}
             finally{active=null;}}
         case "list":return F().List(S("path"));
         case "openDirectory":{
@@ -291,7 +323,7 @@ public sealed class StudioWindow : Window
         case "undo":{var t=chat.Turns.First(t=>t.Checkpoint?.ToString()==S("id"));F().Undo(t.Checkpoint!.Value,S("one")=="true");return true;}
         case "changes":return F().Changes(chat.Turns.Where(t=>t.Checkpoint!=null).Select(t=>t.Checkpoint!.Value))
             .Select(delta=>new {path=delta.Path,before=FileService.DisplayText(delta.Before),after=FileService.DisplayText(delta.After),kind=delta.Before==null?"created":delta.After==null?"deleted":"modified"}).ToArray();
-        case "ideState":{if(project!=null && a["state"] is JsonObject state){var path=project.StatePath;File.WriteAllText(path+".tmp",state.ToJsonString());File.Move(path+".tmp",path,true);}return true;}
+        case "ideState":{if(chat.Experience=="code" && project!=null && a["state"] is JsonObject state){var path=project.StatePath;File.WriteAllText(path+".tmp",state.ToJsonString());File.Move(path+".tmp",path,true);}return true;}
         case "termOpen":{var id=Guid.NewGuid().ToString("N");terminals[id]=new LocalTerminal(F().Root,S("shell")=="cmd",data=>Emit("term",new{id,data}));return id;}
         case "termInput":terminals[S("id")].Input(S("text"));return true;
         case "termSize":if(terminals.TryGetValue(S("id"),out var term))term.Resize(I("cols",80),I("rows",24));return true;

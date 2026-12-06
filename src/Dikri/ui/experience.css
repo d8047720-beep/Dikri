@@ -1,0 +1,40 @@
+/* Unslop craft pass: preserve direction 15, with two distinct working contexts. */
+.experience-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 20px; border-radius: 12px; background: var(--bg); }
+.experience-switch button { min-height: 36px; padding: 8px; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.experience-switch [aria-selected=true] { color: var(--text); background: var(--surface); box-shadow: inset 0 -2px var(--accent); }
+body[data-experience=chat] .code-only, body[data-experience=chat] .header-actions > :not([data-do=more]), body[data-experience=chat] #ide, body[data-experience=chat] #splitter { display: none; }
+body[data-experience=chat] #thread, body[data-experience=chat] #dock { max-width: 860px; }
+body[data-experience=chat] .brand { margin-bottom: 24px; }
+body[data-experience=chat] .section-label { margin-top: 20px; }
+.brand { letter-spacing: 0; }
+#side { padding: 24px 12px 12px; }
+.brand { margin-inline: 4px; }
+.side-actions { padding: 12px 0 20px; gap: 4px; }
+.side-actions button, .history-item { min-height: 36px; padding-block: 8px; }
+.new { min-height: 40px; padding: 8px 12px; border-radius: 12px; }
+.side-profile { padding: 8px 4px; gap: 8px; }
+.side-profile small { font-size: 11px; }
+#workspace > header { height: 56px; flex-basis: 56px; padding-inline: 24px; }
+.composer-controls button, .meta, .settings-nav .settings-row { font-size: 12px; }
+#hint, .composer-foot, .result-bottom small, .result-bottom button, .result-cover small, .result-text { font-size: 11px; }
+#hint { opacity: 1; }
+#composer { border-radius: 20px; padding: 16px 16px 12px; }
+#dock { padding-top: 12px; padding-bottom: 12px; }
+.result-cover { border-radius: 12px; padding: 16px; }
+.result-cover svg { color: var(--muted); }
+.result-name { margin-top: 8px; }
+#resultFiles { gap: 16px; grid-auto-columns: minmax(185px, calc((100% - 32px) / 3)); }
+.settings-pane { padding: 24px; }
+.settings-nav .settings-row { min-height: 36px; padding: 8px 12px; }
+.theme-option { box-shadow: none; }
+.theme-option[aria-checked=true] { box-shadow: none; border-color: var(--accent); }
+.theme-sample { height: 68px; }
+.settings-feedback, .settings-note { font-size: 12px; }
+.welcome h1 { font-weight: 500; font-size: 28px; letter-spacing: -.5px; }
+.welcome > p { font-size: 14px; }
+.chat-welcome .launch-item { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12px; }
+.chat-welcome .welcome-symbol { width: 40px; height: 40px; }
+.chat-welcome .brand-symbol { width: 40px; height: 40px; }
+@container (max-width: 650px) { #resultFiles { grid-auto-columns: minmax(170px, calc((100% - 16px) / 2)); } }
+@media (max-width: 899px) { #workspace > header { padding-inline: 12px; } }
+@media (max-height: 620px) { #side { padding-top: 12px; }.brand { margin-bottom: 12px; }.experience-switch { margin-bottom: 12px; }#dock { padding-block: 8px; } }

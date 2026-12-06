@@ -9,6 +9,7 @@ publish/
 *.dpapi
 *.lnk
 preferences.json
+modes.json
 options.json
 usage.json
 sber-report.json

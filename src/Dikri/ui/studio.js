@@ -263,7 +263,7 @@ function markdown(target, text, withActions = true, preserve = false) {
 function history() {
   const box = $('#history');
   const query = $('#chatfilter').value.toLocaleLowerCase();
-  const chats = (S.chats || []).filter(chat => !!chat.archived === (historyView === 'archive'))
+  const chats = (S.chats || []).filter(chat => (chat.experience || 'code') === (S.experience || 'code')).filter(chat => !!chat.archived === (historyView === 'archive'))
     .filter(chat => (chat.title + ' ' + (chat.project || '')).toLocaleLowerCase().includes(query));
   box.replaceChildren();
   $('#historyLabel').textContent = historyView === 'archive' ? 'Архив' : 'Последние';
@@ -302,7 +302,7 @@ function history() {
   const recent = chats.filter(chat => !chat.pinned && !chat.project);
   if (recent.length && (projects.size || pinned.length)) box.append(el('div', 'Чаты', 'history-heading'));
   recent.forEach(chat => row(chat, box));
-  if (!chats.length) box.append(el('p', query ? 'Задачи не найдены' : 'Здесь появятся твои задачи', 'empty-note'));
+  if (!chats.length) box.append(el('p', query ? 'Ничего не найдено' : S.experience === 'chat' ? 'Здесь появятся твои чаты' : 'Здесь появятся твои задачи', 'empty-note'));
 }
 async function changeChat(chat, properties) {
   const next = await rpc('chatMeta', { id: chat.id, ...properties });
@@ -373,7 +373,7 @@ async function drainQueue() {
 }
 async function stop() { queuePaused = true; drawQueue(); await rpc('stop'); $('#activity').textContent = 'Останавливаю…'; }
 function updateControls() {
-  applyPreferences();
+  applyPreferences(); applyExperience();
   const blocked = ['new', 'project', 'models', 'mode', 'plugins'];
   document.querySelectorAll('[data-do]').forEach(button => {
     if (blocked.includes(button.dataset.do)) button.disabled = busy;
@@ -453,9 +453,10 @@ $('#resultsToggle').onclick = () => {
   $('#resultFiles').hidden = collapsed; $('#resultsToggle').setAttribute('aria-expanded', String(!collapsed));
 };
 function welcome() {
+  if (S.experience === 'chat') return chatWelcome();
   const box = el('div', '', 'welcome');
   const symbol = el('div', '', 'welcome-symbol'); symbol.append(icon('dikri'));
-  box.append(symbol, el('h1', 'С чего начнём?'),
+  box.append(symbol, el('h1', 'Файлы, код и готовые результаты'),
     el('p', S.project ? 'Рабочая папка открыта. Поручи Dikri найти код, изменить файл или проверить результат.' :
       'Создай что-нибудь новое или открой проект, над которым работаешь.'));
   const options = el('div', '', 'launch-options');
@@ -486,7 +487,7 @@ function render() {
     const nodes = [pending?.user || el('div', turn.question, 'user')];
     if (turn.steps?.length) nodes.push(refreshSteps(pending?.steps, turn.steps, turn.seconds, turn.checkpoint));
     const meta = pending?.meta || el('div', '', 'meta');
-    if (!pending) meta.append(icon('dikri'), el('span', 'Dikri'), el('span', modelTitle(turn.model)));
+    if (!pending) meta.append(icon('dikri'), el('span', S.experience === 'chat' ? 'Dikri' : 'Dikri Code'), el('span', modelTitle(turn.model)));
     nodes.push(meta);
     const answer = pending?.answer || el('article', '', 'answer');
     delete answer.dataset.waiting;
@@ -513,7 +514,7 @@ function render() {
   while (cursor) { const after = cursor.nextSibling; cursor.remove(); cursor = after; }
   renderedChat = S.id; renderedTurns = next; pendingTurn = null;
   arrivals.forEach(node => revealChat(node));
-  $('#caption').textContent = S.turns?.length ? S.title : 'Новая задача';
+  $('#caption').textContent = S.turns?.length ? S.title : (S.experience === 'chat' ? 'Новый чат' : 'Новая задача');
   if (!sameChat) sticky = true;
   renderResults(); history(); updateControls(); scrollEnd(!sameChat);
 }
@@ -523,11 +524,15 @@ function fill(text) {
   $('#prompt').dispatchEvent(new Event('input'));
   $('#prompt').focus();
 }
+let preservedCodeRoot = null;
 async function state(next) {
   if (!next) return;
   const changed = S.project !== next.project;
   const changedChat = S.id !== next.id;
-  if (changed) await resetIde();
+  const switchingMode = S.experience && S.experience !== next.experience;
+  if (switchingMode && S.experience === 'code') preservedCodeRoot = S.project;
+  const keepCode = switchingMode && (next.experience === 'chat' || next.project === preservedCodeRoot);
+  if (changed && !keepCode) await resetIde();
   S = next;
   if (next.window) syncWindowState(next.window);
   if (navigation[navigationAt] !== S.id) {
@@ -536,7 +541,8 @@ async function state(next) {
   if (next.models?.length) catalog = next.models;
   render(); drawQueue();
   if (changedChat) softMotion($('#thread'), [{ opacity: .25, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }]);
-  if (changed) await restoreIde(next.ide);
+  if (changed && !keepCode) await restoreIde(next.ide);
+  if (keepCode && S.experience === 'code' && S.project) { await refreshTree(); for (const path of docs.keys()) await external(path); }
 }
 function stash() {
   drafts.set(S.id, $('#prompt').value);
@@ -575,7 +581,7 @@ async function send(queued = null) {
   $('#activity').textContent = 'Dikri работает…';
   $('.welcome')?.remove();
   const user = el('div', draft, 'user');
-  const meta = el('div', '', 'meta'); meta.append(icon('dikri'), el('span', 'Dikri'), el('span', modelTitle(S.model)));
+  const meta = el('div', '', 'meta'); meta.append(icon('dikri'), el('span', S.experience === 'chat' ? 'Dikri' : 'Dikri Code'), el('span', modelTitle(S.model)));
   live = el('article', '', 'answer'); live.dataset.waiting = 'true';
   pendingTurn = { chatId: S.id, index: S.turns?.length || 0, question, user, meta, answer: live, steps: null };
   $('#thread').append(user, meta, live);
@@ -672,7 +678,7 @@ stream.addEventListener('message', event => {
     case 'approved': showAnimated($('#approval'), false); if ($('#modal').classList.contains('wide')) closeModal(); break;
     case 'preview': run(() => openFile(value.path, value.line, true)); break;
     case 'changed': run(async () => { modified.add(value.path); await refreshTree(); await external(value.path); }); break;
-    case 'watch': watchPath(value); break;
+    case 'watch': if (S.experience !== 'chat') watchPath(value); break;
     case 'output': appendLog(value); break;
     case 'term': termData(value); break;
   }
@@ -751,7 +757,7 @@ function models() {
     const text = el('span', '', 'model-option-text'); text.append(el('span', modelTitle(model)));
     if (local) {
       const info = S.localModels?.find(item => item.id === model);
-      text.append(el('small', info?.sizeBytes > 6000000000 ? 'Локально · больше RAM, медленнее' : 'Локально · инструменты агента'));
+      text.append(el('small', info?.sizeBytes > 6000000000 ? 'Локально · больше RAM, медленнее' : (S.experience === 'chat' ? 'Локально · диалог' : 'Локально · инструменты агента')));
     }
     button.append(text);
     if (model === S.model) button.append(icon('check'));
@@ -761,7 +767,7 @@ function models() {
   }
   }
   if (!available.length) list.append(el('p', 'Список пока пуст', 'empty-note'));
-  const heading = el('div', 'Модель', 'picker-heading');
+  const heading = el('div', S.experience === 'chat' ? 'Модель для Dikri' : 'Модель для Dikri Code', 'picker-heading');
   const refresh = btn('', async () => { await loadModels(); closePopup(); models(); }, 'picker-refresh');
   refresh.append(icon('refresh')); refresh.title = 'Обновить модели'; refresh.setAttribute('aria-label', refresh.title);
   heading.append(refresh);
@@ -771,7 +777,7 @@ function models() {
 }
 async function loadModels() {
   const result = await rpc('modelCatalog');
-  catalog = result.models; S.localModels = result.localModels; S.modelNotice = result.notice; updateControls();
+  catalog = result.models; S.model = result.model || S.model; S.localModels = result.localModels; S.modelNotice = result.notice; updateControls();
 }
 Object.assign(actions, {
   send, stop, settings, models,
@@ -838,6 +844,7 @@ Object.assign(actions, {
   filter: () => { $('#chatfilter').hidden = !$('#chatfilter').hidden; if (!$('#chatfilter').hidden) $('#chatfilter').focus(); },
   down: () => { sticky = true; scrollEnd(); },
   project: async () => {
+    if (S.experience === 'chat') { await setExperience('code'); if (S.experience !== 'code') return; }
     if (busy || !await safeSwitch()) return;
     stash(); await saveState();
     const next = await rpc('openProject');
