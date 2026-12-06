@@ -1,6 +1,14 @@
 'use strict';
 
-const defaultPreferences = { displayName: '', about: '', responseStyle: 'standard', textSize: 'standard', reduceMotion: false };
+const defaultPreferences = { displayName: '', about: '', responseStyle: 'standard', textSize: 'standard', reduceMotion: false, theme: 'green' };
+let appliedTheme = '';
+function applyTheme(theme) {
+  if (appliedTheme === theme && document.documentElement.dataset.theme === theme) return;
+  appliedTheme = theme;
+  document.documentElement.dataset.theme = ['dark', 'light', 'green'].includes(theme) ? theme : 'green';
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (typeof syncEditorTheme === 'function') syncEditorTheme();
+}
 let settingsSection = 'profile';
 function profileInitials(name) {
   const words = (name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
@@ -9,6 +17,7 @@ function profileInitials(name) {
 }
 function applyPreferences() {
   const preferences = { ...defaultPreferences, ...S.preferences };
+  applyTheme(preferences.theme);
   setAppMotion(preferences.reduceMotion);
   document.documentElement.dataset.textSize = preferences.textSize;
   document.documentElement.classList.toggle('reduce-motion', preferences.reduceMotion);
@@ -16,6 +25,8 @@ function applyPreferences() {
   avatar.textContent = profileInitials(preferences.displayName);
   avatar.title = preferences.displayName || 'Локальный профиль';
   avatar.setAttribute('aria-label', avatar.title + ' · Меню профиля');
+  $('#sideProfile .profile-monogram').textContent = avatar.textContent;
+  $('#sideProfile strong').textContent = preferences.displayName || 'Мой профиль';
   document.querySelectorAll('[data-requires-idle]').forEach(button => button.disabled = busy);
 }
 actions.profile = () => {
@@ -23,7 +34,7 @@ actions.profile = () => {
   identity.append(el('span', profileInitials(S.preferences?.displayName), 'profile-monogram'));
   const label = el('div'); label.append(el('strong', S.preferences?.displayName || 'Локальный профиль'), el('small', 'На этом устройстве'));
   identity.append(label);
-  menu($('#profileButton'), [identity,
+  menu($('#sideProfile'), [identity,
     choice('Настройки', () => openSettings('profile')),
     choice('Использование', () => openSettings('usage')),
     choice('О Dikri', actions.guide)], { label: 'Профиль', className: 'profile-menu' });
@@ -85,7 +96,23 @@ function openSettings(section = settingsSection) {
         [['standard', 'По ситуации'], ['brief', 'Кратко'], ['detailed', 'Подробно']], draft.responseStyle, value => edit('responseStyle', value)));
       pane.append(el('p', 'Профиль сохраняется на этом устройстве. Имя и описание отправляются модели вместе с сообщениями для персонализации ответов.', 'settings-note'));
     } else if (id === 'appearance') {
-      pane.append(el('p', 'Небольшие настройки для комфортной работы.'));
+      pane.append(el('p', 'Выбери оформление. Тему можно посмотреть до сохранения.'));
+      const themes = el('div', '', 'theme-options'); themes.setAttribute('role', 'radiogroup'); themes.setAttribute('aria-label', 'Тема оформления');
+      for (const [value, title] of [['dark', 'Тёмная'], ['light', 'Светлая'], ['green', 'Зелёная']]) {
+        const option = btn('', () => {
+          edit('theme', value); applyTheme(value);
+          for (const item of themes.children) { item.setAttribute('aria-checked', String(item === option)); item.tabIndex = item === option ? 0 : -1; }
+        }, 'theme-option');
+        option.dataset.theme = value; option.setAttribute('role', 'radio'); option.setAttribute('aria-checked', String(draft.theme === value)); option.tabIndex = draft.theme === value ? 0 : -1;
+        const sample = el('span', '', 'theme-sample'); sample.setAttribute('aria-hidden', 'true');
+        option.append(sample, el('span', title)); themes.append(option);
+      }
+      themes.onkeydown = event => {
+        const items = [...themes.children], at = items.indexOf(document.activeElement);
+        const step = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
+        if (step) { event.preventDefault(); const target = items[(at + step + items.length) % items.length]; target.click(); target.focus(); }
+      };
+      pane.append(themes);
       pane.append(settingsSelect('Размер текста в чате', [['small', 'Компактный'], ['standard', 'Обычный'], ['large', 'Крупный']],
         draft.textSize, value => edit('textSize', value)));
       const motion = el('label', '', 'preference-toggle'), check = el('input');
@@ -124,8 +151,13 @@ function openSettings(section = settingsSection) {
   };
   shell.append(navigation, pane); modal('Настройки Dikri', shell, footer);
   $('#modal').classList.add('settings-dialog');
-  const cleanup = () => { compact.removeEventListener('change', orientTabs); $('#modal').classList.remove('settings-dialog'); $('#modal').removeEventListener('replacecontent', cleanup); };
+  const cleanup = () => {
+    compact.removeEventListener('change', orientTabs); $('#modal').classList.remove('settings-dialog');
+    $('#modal').removeEventListener('replacecontent', cleanup); $('#modal').removeEventListener('close', cleanup);
+    applyPreferences();
+  };
   $('#modal').addEventListener('replacecontent', cleanup);
+  $('#modal').addEventListener('close', cleanup);
   show(tabs.some(tab => tab[0] === section) ? section : 'profile');
 }
 

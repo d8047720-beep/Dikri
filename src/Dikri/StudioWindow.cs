@@ -65,6 +65,8 @@ public sealed class StudioWindow : Window
             core.NavigationStarting+=(_,e)=>{if(e.Uri!=Origin+"index.html")e.Cancel=true;};
             core.NewWindowRequested+=(_,e)=>e.Handled=true;
             core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+            // Apply the persisted palette before the first frame; no profile data is embedded in UI files.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("(()=>{const apply=()=>document.documentElement.dataset.theme="+JsonSerializer.Serialize(preferences.Theme)+";if(document.documentElement)apply();else{const observer=new MutationObserver(()=>{if(document.documentElement){apply();observer.disconnect();}});observer.observe(document,{childList:true});}})();");
             core.WebMessageReceived+=Message;core.Navigate(Origin+"index.html");
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"Запуск Dikri");Close();}};
         Closing+=(_,e)=>{

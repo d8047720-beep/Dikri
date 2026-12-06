@@ -27,11 +27,8 @@ const pathways = {
 };
 function icon(name) {
   if (name === 'dikri') {
-    const mark = el('img', '', 'brand-symbol');
-    mark.src = 'dikri-logo.svg';
-    mark.alt = '';
+    const mark = el('span', '', 'brand-symbol');
     mark.setAttribute('aria-hidden', 'true');
-    mark.width = mark.height = 24;
     return mark;
   }
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -414,31 +411,47 @@ function modelTitle(model) {
   const match = model.match(/^GigaChat-(\d+)(?:-(.+))?$/i);
   return match ? (match[2]?.replaceAll('-', ' ') || 'Базовая') + ' ' + match[1] : model;
 }
-function fileCard(file) {
-  const card = el('div', '', 'file-card'), badge = el('div', '', 'file-icon'), label = el('div', '', 'file-label');
-  badge.append(icon('file'));
-  const image = ['image/png','image/jpeg'].includes(file.mediaType);
-  const archive = file.mediaType === 'application/zip';
-  const presentation = file.mediaType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-  const binary = Boolean(file.mediaType);
-  const bytes = binary ? Math.floor(file.content.length*3/4) - (file.content.endsWith('==')?2:file.content.endsWith('=')?1:0) : new TextEncoder().encode(file.content).length;
-  label.append(el('strong', file.name), el('small', new Intl.NumberFormat('ru').format(bytes) + ' байт'));
-  if(image){
-    const preview=el('img');
-    preview.src='data:'+file.mediaType+';base64,'+file.content;
-    preview.alt='Сгенерированное изображение';
-    preview.width=512;preview.height=512;preview.loading='lazy';
-    const view=btn('',()=>rpc('openAttachment',{id:file.id}),'image-preview');
-    view.setAttribute('aria-label','Открыть изображение');
-    view.append(preview);card.append(view);
-  }
-  if (archive) badge.replaceChildren(icon('archive'));
-  if (binary) label.querySelector('small').append(' · ' + (file.name.split('.').at(-1) || 'Файл').toUpperCase());
-  card.append(badge, label);
-  if (!binary || image || presentation) card.append(btn('Открыть', () => rpc('openAttachment', { id: file.id }), 'download'));
-  card.append(btn('Сохранить', async () => { if (await rpc('saveAttachment', { id: file.id })) notice('Файл сохранён'); }, 'download'));
-  return card;
+let resultSignature = '';
+function renderResults() {
+  const files = [...new Map([...(S.turns || [])].reverse().flatMap(turn => turn.attachments || []).map(file => [file.id, file])).values()];
+  const signature = S.id + ':' + files.map(file => file.id).join(',');
+  if (signature === resultSignature) return;
+  const changedChat = !resultSignature.startsWith(S.id + ':');
+  resultSignature = signature;
+  const region = $('#results'), list = $('#resultFiles');
+  region.hidden = !files.length;
+  $('#resultsCount').textContent = files.length + ' ' + plural(files.length, ['файл', 'файла', 'файлов']);
+  if (changedChat) { region.classList.remove('collapsed'); list.hidden = false; $('#resultsToggle').setAttribute('aria-expanded', 'true'); }
+  list.replaceChildren(...files.map(file => {
+    const tile = el('article', '', 'result-tile'); tile.setAttribute('role', 'listitem');
+    const ext = (file.name.split('.').at(-1) || 'Файл').toUpperCase();
+    const image = ['image/png', 'image/jpeg'].includes(file.mediaType);
+    tile.dataset.kind = ext === 'PPTX' ? 'presentation' : ['HTML', 'HTM', 'SVG'].includes(ext) ? 'page' : 'document';
+    const canOpen = !file.mediaType || image || ext === 'PPTX';
+    const save = async () => { if (await rpc('saveAttachment', { id: file.id })) notice('Файл сохранён'); };
+    const open = () => rpc('openAttachment', { id: file.id });
+    const cover = btn('', canOpen ? open : save, 'result-cover');
+    cover.setAttribute('aria-label', (canOpen ? 'Открыть ' : 'Сохранить ') + file.name);
+    if (image) {
+      const picture = el('img'); picture.src = 'data:' + file.mediaType + ';base64,' + file.content;
+      picture.alt = file.name; picture.loading = 'lazy'; cover.append(picture);
+    } else {
+      cover.append(icon(ext === 'ZIP' ? 'archive' : 'file'), el('strong', ({PPTX:'Презентация',DOCX:'Документ',XLSX:'Таблица',PDF:'Документ PDF',ZIP:'Архив',HTML:'Веб-страница',HTM:'Веб-страница',SVG:'Иллюстрация',MD:'Материал',TXT:'Текст'})[ext] || ext));
+      if (!file.mediaType && ['MD', 'TXT'].includes(ext)) cover.append(el('span', file.content.slice(0, 130), 'result-text'));
+      else cover.append(el('small', ext));
+    }
+    const title = el('h3', file.name, 'result-name'); title.title = file.name;
+    const bottom = el('div', '', 'result-bottom'); bottom.append(el('small', ext));
+    if (canOpen) bottom.append(btn('Открыть', open));
+    bottom.append(btn('Сохранить', save)); tile.append(cover, title, bottom); return tile;
+  }));
+  list.scrollLeft = 0;
+  if (!changedChat && files.length) softMotion(region, [{ opacity: .4 }, { opacity: 1 }], { duration: 180 });
 }
+$('#resultsToggle').onclick = () => {
+  const collapsed = $('#results').classList.toggle('collapsed');
+  $('#resultFiles').hidden = collapsed; $('#resultsToggle').setAttribute('aria-expanded', String(!collapsed));
+};
 function welcome() {
   const box = el('div', '', 'welcome');
   const symbol = el('div', '', 'welcome-symbol'); symbol.append(icon('dikri'));
@@ -486,7 +499,6 @@ function render() {
     responseActions.append(copy);
     if (outcome !== 'completed') responseActions.append(btn('Повторить задачу', () => fill(turn.question), 'action'));
     nodes.push(responseActions);
-    for (const file of turn.attachments || []) nodes.push(fileCard(file));
     next.push({ signature, nodes });
     if (sameChat) arrivals.push(...nodes.filter(node => !pending || ![pending.user, pending.meta, pending.answer, pending.steps].includes(node)));
     if (pending && !revealedChatNodes.has(answer) && turn.answer) arrivals.push(answer);
@@ -503,7 +515,7 @@ function render() {
   arrivals.forEach(node => revealChat(node));
   $('#caption').textContent = S.turns?.length ? S.title : 'Новая задача';
   if (!sameChat) sticky = true;
-  history(); updateControls(); scrollEnd(!sameChat);
+  renderResults(); history(); updateControls(); scrollEnd(!sameChat);
 }
 bindChatScroll();
 function fill(text) {

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="gallery-layout.css">
 </head>
 <body>
   <a class="skip" href="#prompt">Перейти к задаче</a>
@@ -34,7 +35,7 @@
       <button id="profileButton" data-do="profile" class="avatar" title="Локальный профиль" aria-haspopup="menu">D</button>
     </nav>
     <aside id="side" aria-label="Навигация">
-      <div class="brand"><span>Dikri</span><span class="space"></span><button data-do="historySearch" title="Найти чат" data-icon="search"></button></div>
+      <div class="brand"><span data-icon="dikri"></span><span>Dikri</span><span class="space"></span><button data-do="historySearch" title="Найти чат" data-icon="search"></button></div>
       <button class="new" data-do="new" data-icon="plus">Новый чат <kbd>Ctrl N</kbd></button>
       <div class="side-actions">
         <button data-do="project" data-icon="folder">Открыть папку</button>
@@ -43,6 +44,7 @@
       <div class="section-label"><span id="historyLabel">Последние</span><button data-do="filter" title="Фильтр чатов" data-icon="filter"></button></div>
       <input id="chatfilter" hidden placeholder="Название задачи…" aria-label="Поиск задач" autocomplete="off">
       <nav id="history" aria-label="История задач"></nav>
+      <button id="sideProfile" class="side-profile" data-do="profile" title="Настройки и использование"><span class="profile-monogram">D</span><span><strong>Мой профиль</strong><small>Настройки и использование</small></span><span data-icon="more"></span></button>
     </aside>
     <div id="sideShade" hidden></div>
     <div id="workspace">
@@ -58,6 +60,10 @@
       </header>
       <div id="panes">
         <main>
+          <section id="results" aria-label="Результаты текущего чата" hidden>
+            <div class="results-heading"><button id="resultsToggle" aria-expanded="true" aria-controls="resultFiles"><strong>Результаты</strong><span id="resultsCount"></span><span data-icon="down"></span></button></div>
+            <div id="resultFiles" role="list" aria-label="Созданные файлы"></div>
+          </section>
           <section id="feed" aria-label="Диалог"><div id="thread"></div></section>
           <button id="down" data-do="down" title="К последнему сообщению" hidden data-icon="down"></button>
           <div id="dock">

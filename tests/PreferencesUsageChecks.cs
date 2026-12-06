@@ -45,6 +45,14 @@ static class PreferencesUsageChecks
         var preferences=new AppPreferences("Дима","Учусь на программиста","brief","large",true);
         store.SavePreferences(preferences);
         Check(new Store(root).ReadPreferences()==preferences,"profile and interface preferences survive restart");
+        foreach(var theme in new[]{"dark","light","green"}) {
+            store.SavePreferences(preferences with{Theme=theme});
+            Check(new Store(root).ReadPreferences().Theme==theme,"theme survives restart: "+theme);
+        }
+        File.WriteAllText(Path.Combine(root,"preferences.json"),"{\"DisplayName\":\"Дима\",\"TextSize\":\"large\"}");
+        Check(store.ReadPreferences().Theme=="green"&&store.ReadPreferences().DisplayName=="Дима","older profiles retain identity and receive green theme");
+        store.SavePreferences(preferences);
+        try{store.SavePreferences(preferences with{Theme="unknown"});throw new Exception("Unknown theme accepted");}catch(IOException){}
         try{store.SavePreferences(preferences with{DisplayName=new string('x',61)});throw new Exception("Long name accepted");}catch(IOException){}
         try{store.SavePreferences(preferences with{DisplayName="name\nline"});throw new Exception("Control character accepted");}catch(IOException){}
         Check(store.ReadPreferences()==preferences,"invalid profile cannot replace saved preferences");

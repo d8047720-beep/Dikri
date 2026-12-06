@@ -1,6 +1,6 @@
 'use strict';
 let editor,ready,activePath='',epoch=0,expanded=new Set(),docs=new Map(),modified=new Set(),dirtyTimers=new Map(),watchTimers=new Map(),auto=false,ideSave,branch='',view='term',terminalId='',terminals=new Map(),pendingTerm=new Map(),out='',errors='',treeVersion=0,treeSelection='',ideVisible=false;
-function monacoReady(){if(!ready){ready=new Promise((ok,no)=>{require.config({paths:{vs:'vendor/vs'}});require(['vs/editor/editor.main'],()=>{monaco.editor.defineTheme('list',{base:'vs-dark',inherit:true,rules:[],colors:{'editor.background':'#141519','editor.foreground':'#ebeaf0','editor.selectionBackground':'#62507c80','editorLineNumber.foreground':'#9595a5','editor.lineHighlightBackground':'#1d1f25'}});monaco.editor.setTheme('list');editor=monaco.editor.create($('#editor'),{model:null,automaticLayout:true,fontSize:13,fontFamily:'Consolas, monospace',minimap:{enabled:false},scrollBeyondLastLine:false,tabSize:4,accessibilitySupport:'auto'});editor.onDidChangeCursorPosition(()=>{status();editorActions()});editor.onDidChangeCursorSelection(editorActions);editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,()=>run(actions.save));ok()},no)})}return ready}
+function monacoReady(){if(!ready){ready=new Promise((ok,no)=>{require.config({paths:{vs:'vendor/vs'}});require(['vs/editor/editor.main'],()=>{syncEditorTheme();editor=monaco.editor.create($('#editor'),{model:null,automaticLayout:true,fontSize:13,fontFamily:'Consolas, monospace',minimap:{enabled:false},scrollBeyondLastLine:false,tabSize:4,accessibilitySupport:'auto'});editor.onDidChangeCursorPosition(()=>{status();editorActions()});editor.onDidChangeCursorSelection(editorActions);editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,()=>run(actions.save));ok()},no)})}return ready}
 function lang(path){let ext=path.split('.').pop().toLowerCase();return ({js:'javascript',jsx:'javascript',ts:'typescript',tsx:'typescript',py:'python',cs:'csharp',json:'json',html:'html',css:'css',md:'markdown',ps1:'powershell',sql:'sql',xml:'xml',xaml:'xml',csproj:'xml',yaml:'yaml',yml:'yaml',sh:'shell',cpp:'cpp',rs:'rust',go:'go'})[ext]||'plaintext'}
 function showIde(on){ideVisible=on;$('#ideToggle').setAttribute('aria-expanded',String(on));$('#splitter').hidden=!on;showAnimated($('#ide'),on,{x:14,y:0});queueState();if(on){run(refreshTree);requestAnimationFrame(()=>editor?.layout())}}
 function hasDirty(p){return !!docs.get(p)?.dirty}
@@ -73,7 +73,7 @@ async function showAgentTerminal(request) {
     await rpc('terminalVisible', { ticket: request.ticket, id, visible });
   } catch (error) { await rpc('terminalVisible', { ticket: request.ticket, id: '', visible: false }); throw error; }
 }
-async function newTerminal(shell='PowerShell'){if(!S.project)return actions.project();const id=await rpc('termOpen',{shell});terminalId=id;const host=el('div');$('#tty').append(host);const term=new Terminal({fontSize:12,fontFamily:'Consolas,monospace',theme:{background:'#101115',foreground:'#ebeaf0'},scrollback:2000}),fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);term.onData(text=>run(()=>rpc('termInput',{id,text})));term.onResize(s=>run(()=>rpc('termSize',{id,...s})));const ro=new ResizeObserver(()=>{if(host.clientWidth>0&&host.clientHeight>0)fit.fit()});ro.observe(host);terminals.set(id,{term,host,fit,shell,ro});term.write(pendingTerm.get(id)||'');pendingTerm.delete(id);consoleView('term');term.focus();return id;}
+async function newTerminal(shell='PowerShell'){if(!S.project)return actions.project();const id=await rpc('termOpen',{shell});terminalId=id;const host=el('div');$('#tty').append(host);const term=new Terminal({fontSize:12,fontFamily:'Consolas,monospace',theme:terminalTheme(),scrollback:2000}),fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);term.onData(text=>run(()=>rpc('termInput',{id,text})));term.onResize(s=>run(()=>rpc('termSize',{id,...s})));const ro=new ResizeObserver(()=>{if(host.clientWidth>0&&host.clientHeight>0)fit.fit()});ro.observe(host);terminals.set(id,{term,host,fit,shell,ro});term.write(pendingTerm.get(id)||'');pendingTerm.delete(id);consoleView('term');term.focus();return id;}
 function consoleView(which){view=which;document.querySelectorAll('[data-console]').forEach(b=>b.classList.toggle('selected',b.dataset.console===which));$('#tty').hidden=which!=='term';$('#sessions').hidden=which!=='term';$('#log').hidden=which==='term';$('#log').textContent=which==='errors'?errors:out;const box=$('#sessions');box.replaceChildren();for(const [id,t] of terminals){t.host.hidden=id!==terminalId;box.append(btn(t.shell,()=>{terminalId=id;consoleView('term');t.term.focus()},id===terminalId?'selected':''))}box.append(btn('+ PS',()=>newTerminal()),btn('+ CMD',()=>newTerminal('cmd')),btn('×',async()=>{const t=terminals.get(terminalId);if(!t)return;await rpc('termClose',{id:terminalId});t.ro.disconnect();t.term.dispose();t.host.remove();terminals.delete(terminalId);terminalId=[...terminals.keys()].at(-1)||'';consoleView('term')}))}
 document.querySelectorAll('[data-console]').forEach(b=>b.onclick=()=>consoleView(b.dataset.console));
 async function gitView(){if(!S.project)return actions.project();let raw=await rpc('git',{op:'status'});const body=el('div'),msg=el('input');msg.placeholder='Сообщение коммита…';msg.setAttribute('aria-label','Сообщение коммита');body.append(el('pre',raw));const path=el('input');path.placeholder='Путь файла из списка…';path.setAttribute('aria-label','Путь файла для операции Git');body.append(path);for(const [label,op] of [['Diff','diff'],['В индексе','cached'],['Stage','stage'],['Unstage','unstage']])body.append(btn(label,async()=>{let r=await rpc('git',{op,path:path.value});if(op==='diff'||op==='cached')body.append(el('pre',r||'Изменений нет'));else await gitView()}));body.append(msg,btn('Commit',async()=>{await rpc('git',{op:'commit',message:msg.value});await gitView()}));modal('Изменения Git',body)}
@@ -88,3 +88,23 @@ $('#splitter').onkeydown=event=>{if(event.key==='ArrowLeft'||event.key==='ArrowR
 $('#ysplit').onkeydown=event=>{if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();const current=$('#lower').getBoundingClientRect().height;document.documentElement.style.setProperty('--low',Math.max(100,current+(event.key==='ArrowUp'?20:-20))+'px');queueState()}};
 splitter('#splitter',e=>document.documentElement.style.setProperty('--editor',Math.max(260,Math.min(innerWidth*.67,innerWidth-e.clientX))+'px'));splitter('#ysplit',e=>document.documentElement.style.setProperty('--low',Math.max(100,innerHeight-e.clientY-22)+'px'));
 
+
+function editorColors() {
+  const style = getComputedStyle(document.documentElement);
+  const color = key => style.getPropertyValue('--' + key).trim();
+  return { background: color('bg'), foreground: color('text'), surface: color('surface'), accent: color('accent'), muted: color('muted') };
+}
+function terminalTheme() {
+  const c = editorColors();
+  return { background: c.background, foreground: c.foreground, cursor: c.accent, selectionBackground: c.surface };
+}
+function syncEditorTheme() {
+  const c = editorColors();
+  if (typeof monaco !== 'undefined' && monaco.editor) {
+    monaco.editor.defineTheme('dikri', { base: document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark', inherit: true, rules: [],
+      colors: { 'editor.background': c.background, 'editor.foreground': c.foreground, 'editor.selectionBackground': c.surface,
+        'editorLineNumber.foreground': c.muted, 'editor.lineHighlightBackground': c.surface, 'editorCursor.foreground': c.accent } });
+    monaco.editor.setTheme('dikri');
+  }
+  for (const {term} of terminals.values()) term.options.theme = terminalTheme();
+}

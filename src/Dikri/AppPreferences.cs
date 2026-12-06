@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace ListAgent;
 
 public sealed record AppPreferences(string DisplayName="",string About="",string ResponseStyle="standard",
-    string TextSize="standard",bool ReduceMotion=false)
+    string TextSize="standard",bool ReduceMotion=false,string Theme="green")
 {
     public void Validate()
     {
@@ -14,6 +14,7 @@ public sealed record AppPreferences(string DisplayName="",string About="",string
             throw new IOException("В поле «О тебе» можно написать до 400 символов.");
         if(ResponseStyle is not ("standard" or "brief" or "detailed"))throw new IOException("Неизвестный стиль ответов.");
         if(TextSize is not ("small" or "standard" or "large"))throw new IOException("Неизвестный размер текста.");
+        if(Theme is not ("dark" or "light" or "green"))throw new IOException("Неизвестная тема интерфейса.");
     }
     public string Instructions()
     {
